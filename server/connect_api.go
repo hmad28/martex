@@ -57,6 +57,41 @@ func (s *Server) seedProviderConnections() {
 	}
 }
 
+// seedCLIProfiles creates one subscription-CLI LLM profile per installed,
+// runnable CLI (claude, codex), so it shows up in the chat model picker as a
+// "Subs AI" backend the user can switch to. Idempotent by name; PoolExclude so
+// it never joins automatic failover — a subscription backend must stay
+// user-chosen, never a silent fallback (blueprint 8.1). A deleted one is
+// re-seeded on next start.
+func (s *Server) seedCLIProfiles() {
+	if s.m == nil || s.m.pg == nil {
+		return
+	}
+	existing, err := s.m.pg.ListProfiles()
+	if err != nil {
+		log.Printf("[connect] seed CLI profiles: %v", err)
+		return
+	}
+	have := make(map[string]bool, len(existing))
+	for _, p := range existing {
+		have[p.Name] = true
+	}
+	for _, st := range connect.Detect(exec.LookPath) {
+		if !st.Found || !st.Runnable {
+			continue
+		}
+		name := st.Label + " (subscription)"
+		if have[name] {
+			continue
+		}
+		if _, err := s.m.pg.SaveProfile(&db.LLMProfile{
+			Name: name, Format: "cli", Model: st.Binary, PoolExclude: true, Streaming: false,
+		}); err != nil {
+			log.Printf("[connect] seed CLI profile %q: %v", name, err)
+		}
+	}
+}
+
 // detectConnectCLIs reports which official provider CLIs are installed locally
 // and signed in. It runs each tool's own cheap status command (no inference,
 // no quota) and reads only the exit code — never the command output, which can

@@ -648,6 +648,7 @@ func (s *Server) seedOrchestrationTools() {
 	s.seedListLLMProfilesDescription() // list_llm_profiles: report the global engine default even when saved profiles are empty
 	s.seedIntelSources()               // register the built-in OSV feed (idempotent, no network)
 	s.seedProviderConnections()        // register BYOS provider policies (idempotent, no network, no secrets)
+	s.seedCLIProfiles()                // add a subscription-CLI LLM profile per installed CLI (idempotent, pool-excluded)
 	// Note: pentest's default tool bindings need no migration — BuiltinToolSeeds already seeds
 	// list_assets/insert_assets/report_finding/list_findings/list_companies together with
 	// pentest at fresh initialization (no old DBs exist in this project, so no migration).

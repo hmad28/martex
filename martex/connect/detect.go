@@ -117,3 +117,13 @@ func ToolByProvider(provider string) (Tool, bool) {
 	}
 	return Tool{}, false
 }
+
+// ToolByBinary returns the tool whose CLI binary matches, or false.
+func ToolByBinary(binary string) (Tool, bool) {
+	for _, t := range Tools {
+		if t.Binary == binary {
+			return t, true
+		}
+	}
+	return Tool{}, false
+}
