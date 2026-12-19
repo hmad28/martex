@@ -328,3 +328,85 @@ func hasAlias(aliases []string, want string) bool {
 	}
 	return false
 }
+
+func TestIntelListRecords(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	defer d.Close()
+	is := d.Intelligence()
+
+	srcID, _, err := is.UpsertSource("osv", "OSV (list)", "", "authoritative")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanupIntelSource(d, srcID)
+
+	// Two advisories (one carrying a CVE alias) and one write-up.
+	if _, _, _, err := is.IngestRecordRevision(srcID, "OSV-LIST-1", "advisory",
+		[]string{"CVE-2024-9001"}, "h1", "active", nil, nil, "", json.RawMessage(`{"title":"adv one"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := is.IngestRecordRevision(srcID, "OSV-LIST-2", "advisory",
+		nil, "h2", "active", nil, nil, "", json.RawMessage(`{"title":"adv two"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := is.IngestRecordRevision(srcID, "writeup:abc123", "writeup",
+		nil, "h3", "active", nil, nil, "https://ex.com/wu", json.RawMessage(`{"title":"idor wu","vuln_class":"idor"}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	// No filter: all three, each with its source kind and latest metadata.
+	all, err := is.ListRecords("", "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 {
+		t.Fatalf("ListRecords(all) = %d, want 3", len(all))
+	}
+	if all[0].SourceKind != "osv" || len(all[0].Metadata) == 0 {
+		t.Errorf("summary missing join fields: %+v", all[0])
+	}
+
+	// Category filter isolates the write-up.
+	wu, err := is.ListRecords("writeup", "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wu) != 1 || wu[0].StableID != "writeup:abc123" {
+		t.Fatalf("ListRecords(writeup) = %+v, want the write-up", wu)
+	}
+
+	// Query matches a substring of a stable id and of an alias, case-insensitively.
+	byKey, err := is.ListRecords("", "list-2", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byKey) != 1 || byKey[0].StableID != "OSV-LIST-2" {
+		t.Fatalf("ListRecords(q=list-2) = %+v", byKey)
+	}
+	byAlias, err := is.ListRecords("", "cve-2024-9001", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byAlias) != 1 || byAlias[0].StableID != "OSV-LIST-1" {
+		t.Fatalf("ListRecords(q=alias) = %+v", byAlias)
+	}
+
+	// Pagination: limit 2 then offset 2 covers all three without overlap.
+	page1, err := is.ListRecords("", "", 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page2, err := is.ListRecords("", "", 2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page1) != 2 || len(page2) != 1 {
+		t.Fatalf("pagination sizes = %d/%d, want 2/1", len(page1), len(page2))
+	}
+	if page1[0].ID == page2[0].ID {
+		t.Error("pagination overlap between pages")
+	}
+}

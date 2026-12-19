@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -380,6 +381,87 @@ ORDER BY id`, key)
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// IntelRecordSummary is a catalog record plus its source kind and the latest
+// revision's provenance and metadata, so the browse list can show a title
+// without a follow-up query per record. Metadata is untrusted feed/research
+// content: data for display, never instructions.
+type IntelRecordSummary struct {
+	IntelRecord
+	SourceKind  string          `json:"source_kind"`
+	SourceURL   string          `json:"source_url"`
+	RetrievedAt *string         `json:"retrieved_at,omitempty"`
+	Metadata    json.RawMessage `json:"metadata,omitempty"`
+}
+
+// ListRecords returns catalog records newest-first, optionally filtered by exact
+// category and by a case-insensitive substring of the stable id or any alias.
+// limit is clamped to [1,200] (default 50); offset is floored at 0. Each row
+// carries its source kind and latest-revision metadata via a single join, so
+// the caller renders titles without a query per record.
+func (s *IntelStore) ListRecords(category, query string, limit, offset int) ([]IntelRecordSummary, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	conds := []string{"TRUE"}
+	args := []any{}
+	if category != "" {
+		args = append(args, category)
+		conds = append(conds, fmt.Sprintf("r.category = $%d", len(args)))
+	}
+	// rkey is stored normalized (lowercased), so a lowercased pattern matches it
+	// directly; aliases keep original case and are lowered per-element.
+	if q := normalizeIntelKey(query); q != "" {
+		args = append(args, "%"+q+"%")
+		conds = append(conds, fmt.Sprintf(
+			"(r.rkey LIKE $%d OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(r.aliases) a WHERE lower(a) LIKE $%d))",
+			len(args), len(args)))
+	}
+	args = append(args, limit, offset)
+	rows, err := s.db.Query(`
+SELECT r.id, r.source_id, r.stable_id, r.rkey, r.category, r.aliases, r.latest_revision,
+       r.status, r.superseded_by, r.created_at, r.updated_at,
+       src.kind, rev.source_url, rev.retrieved_at, rev.metadata
+FROM intelligence_records r
+JOIN intelligence_sources src ON src.id = r.source_id
+LEFT JOIN intelligence_revisions rev ON rev.record_id = r.id AND rev.revision = r.latest_revision
+WHERE `+strings.Join(conds, " AND ")+`
+ORDER BY r.updated_at DESC, r.id DESC
+LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []IntelRecordSummary
+	for rows.Next() {
+		var it IntelRecordSummary
+		var aliasJSON, meta []byte
+		var superseded, srcURL, retrieved sql.NullString
+		if err := rows.Scan(&it.ID, &it.SourceID, &it.StableID, &it.RKey, &it.Category, &aliasJSON,
+			&it.LatestRevision, &it.Status, &superseded, &it.CreatedAt, &it.UpdatedAt,
+			&it.SourceKind, &srcURL, &retrieved, &meta); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(aliasJSON, &it.Aliases); err != nil {
+			return nil, err
+		}
+		if superseded.Valid {
+			it.SupersededBy = &superseded.String
+		}
+		it.SourceURL = srcURL.String
+		if retrieved.Valid {
+			it.RetrievedAt = &retrieved.String
+		}
+		if len(meta) > 0 {
+			it.Metadata = json.RawMessage(meta)
+		}
+		out = append(out, it)
 	}
 	return out, rows.Err()
 }
