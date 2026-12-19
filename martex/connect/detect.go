@@ -20,14 +20,17 @@ type Tool struct {
 	Binary     string
 	Label      string
 	StatusArgs []string // exits 0 iff signed in; no inference, no quota cost
+	// RunPrefix is the non-interactive invocation; the prompt is appended as the
+	// final argument. Nil means no headless one-shot mode yet (agy speaks ACP).
+	RunPrefix []string
 }
 
 // Tools is the fixed set of local CLIs MARTEX can detect (blueprint 8.1
 // native-client path): claude → Claude Code, codex → ChatGPT/Codex, agy →
 // Google Antigravity.
 var Tools = []Tool{
-	{Provider: "claude", Binary: "claude", Label: "Claude Code", StatusArgs: []string{"auth", "status"}},
-	{Provider: "chatgpt", Binary: "codex", Label: "Codex", StatusArgs: []string{"login", "status"}},
+	{Provider: "claude", Binary: "claude", Label: "Claude Code", StatusArgs: []string{"auth", "status"}, RunPrefix: []string{"-p"}},
+	{Provider: "chatgpt", Binary: "codex", Label: "Codex", StatusArgs: []string{"login", "status"}, RunPrefix: []string{"exec"}},
 	{Provider: "antigravity", Binary: "agy", Label: "Antigravity", StatusArgs: []string{"login", "--status"}},
 }
 
@@ -102,4 +105,14 @@ func execProbe(timeout time.Duration) Prober {
 // each probe to 20s.
 func DetectAndProbePATH(ctx context.Context) []Status {
 	return DetectAndProbe(ctx, exec.LookPath, execProbe(20*time.Second))
+}
+
+// ToolByProvider returns the tool backing a provider connection, or false.
+func ToolByProvider(provider string) (Tool, bool) {
+	for _, t := range Tools {
+		if t.Provider == provider {
+			return t, true
+		}
+	}
+	return Tool{}, false
 }
