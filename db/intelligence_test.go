@@ -334,8 +334,9 @@ func TestIntelSetReviewed(t *testing.T) {
 	}
 	defer cleanupIntelSource(d, srcID)
 
-	if _, _, _, err := is.IngestRecordRevision(srcID, "writeup:rev1", "writeup", nil,
-		"h1", "active", nil, nil, "", json.RawMessage(`{"title":"t"}`)); err != nil {
+	recID, _, _, err := is.IngestRecordRevision(srcID, "writeup:rev1", "writeup", nil,
+		"h1", "active", nil, nil, "", json.RawMessage(`{"title":"t"}`))
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -348,7 +349,7 @@ func TestIntelSetReviewed(t *testing.T) {
 		t.Errorf("new record already reviewed: %v", rec.ReviewedAt)
 	}
 
-	if err := is.SetReviewed("writeup:rev1"); err != nil {
+	if err := is.SetReviewed(recID); err != nil {
 		t.Fatal(err)
 	}
 	if rec, err = is.GetRecord("writeup:rev1"); err != nil || rec.ReviewedAt == nil {
@@ -356,7 +357,7 @@ func TestIntelSetReviewed(t *testing.T) {
 	}
 
 	// Unknown id reports not found.
-	if err := is.SetReviewed("writeup:nope"); !errors.Is(err, ErrIntelRecordNotFound) {
+	if err := is.SetReviewed(rec.ID + 999999); !errors.Is(err, ErrIntelRecordNotFound) {
 		t.Errorf("SetReviewed(unknown) = %v, want ErrIntelRecordNotFound", err)
 	}
 }

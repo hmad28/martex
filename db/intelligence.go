@@ -297,14 +297,15 @@ func (s *IntelStore) MarkWithdrawn(stableID string) error {
 }
 
 // SetReviewed promotes a record out of pending review by stamping reviewed_at.
-// Returns ErrIntelRecordNotFound when no record carries the id.
+// Keyed by numeric record id (the browse list's stable handle; a write-up's
+// stable id can be a URL, unsafe in a path). Returns ErrIntelRecordNotFound when
+// no such record exists.
 //
 // shortcut: one-way promotion (no un-review); add a clear path if operators need
 // to send a record back to pending.
-func (s *IntelStore) SetReviewed(stableID string) error {
+func (s *IntelStore) SetReviewed(id int64) error {
 	res, err := s.db.Exec(
-		`UPDATE intelligence_records SET reviewed_at = now(), updated_at = now() WHERE rkey = $1`,
-		normalizeIntelKey(stableID))
+		`UPDATE intelligence_records SET reviewed_at = now(), updated_at = now() WHERE id = $1`, id)
 	if err != nil {
 		return err
 	}

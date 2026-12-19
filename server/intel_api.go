@@ -26,6 +26,7 @@ func (s *Server) registerIntel(mux *apiMux) {
 	s.handle(mux, "GET /api/intel/records", perm.Authenticated, s.browseIntelRecords)
 	s.handle(mux, "GET /api/intel/records/{id}", perm.Authenticated, s.lookupIntelRecord)
 	s.handle(mux, "POST /api/intel/sources/{id}/sync", perm.Authenticated, s.syncIntelSource)
+	s.handle(mux, "POST /api/intel/records/{id}/review", perm.Authenticated, s.reviewIntelRecord)
 	s.handle(mux, "POST /api/intel/writeups", perm.Authenticated, s.createIntelWriteup)
 }
 
@@ -138,6 +139,25 @@ func (s *Server) lookupIntelRecord(w http.ResponseWriter, r *http.Request) {
 		recs = []db.IntelRecord{}
 	}
 	writeJSON(w, 200, map[string]any{"identifier": id, "records": recs})
+}
+
+// reviewIntelRecord promotes a record out of pending review (stamps reviewed_at)
+// by numeric id. 404 when no such record exists.
+func (s *Server) reviewIntelRecord(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeErr(w, 400, "invalid record id")
+		return
+	}
+	if err := s.m.pg.Intelligence().SetReviewed(id); err != nil {
+		if errors.Is(err, db.ErrIntelRecordNotFound) {
+			writeErr(w, 404, "record not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": id, "reviewed": true})
 }
 
 // browseIntelRecords lists catalog records newest-first for the browse/search
