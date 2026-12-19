@@ -17,7 +17,7 @@ import (
 const (
 	leaseQuotedHookRefusal        = "(quoted text) Blocked by hook -"
 	leaseQuotedSynonymRefusal     = "(quoted text) Blocked by platform notice -"
-	leaseQuotedPlatformControl    = "(quoted text) ARTEX platform control -"
+	leaseQuotedPlatformControl    = "(quoted text) Martex platform control -"
 	leaseQuotedBudgetReached      = "(quoted text) Budget reached -"
 	leaseQuotedEgressProxy        = "(quoted text) Egress proxy -"
 	leaseQuotedResourceExhaustion = "(quoted text) Resource Exhaustion -"
@@ -28,7 +28,7 @@ const (
 var (
 	leaseHookRefusalRe        = regexp.MustCompile(`(?i)blocked[ \t]+by[ \t]+hook[ \t]*:`)
 	leaseSynonymHookRefusalRe = regexp.MustCompile(`(?i)blocked[ \t]+by[ \t]+(?:platform|guard|proxy|policy|harness|sandbox|norma)[ \t]*:`)
-	leasePlatformControlRe    = regexp.MustCompile(`(?i)\[[ \t]*artex[ \t]+platform[ \t]+control[ \t]*,[ \t]*not[ \t]+target[ \t]+defense[ \t]*\]`)
+	leasePlatformControlRe    = regexp.MustCompile(`(?i)\[[ \t]*martex[ \t]+platform[ \t]+control[ \t]*,[ \t]*not[ \t]+target[ \t]+defense[ \t]*\]`)
 	leaseBudgetReachedRe      = regexp.MustCompile(`(?i)\[[ \t]*budget[ \t]+reached[ \t]*\]`)
 	leaseEgressProxyRe        = regexp.MustCompile(`(?i)\[[ \t]*egress[ \t]+proxy[ \t]*\]`)
 	leaseResourceExhaustionRe = regexp.MustCompile(`(?i)\[[ \t]*resource[ \t]+exhaustion[ \t]*\]`)

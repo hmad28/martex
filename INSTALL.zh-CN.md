@@ -1,8 +1,8 @@
-# 安装 ARTEX
+# 安装 Martex
 
 [English](INSTALL.md) · [Bahasa Indonesia](INSTALL.id.md) · [Deutsch](INSTALL.de.md) · [日本語](INSTALL.ja.md) · [Русский](INSTALL.ru.md) · [简体中文](INSTALL.zh-CN.md)
 
-ARTEX 需要自行部署。官方支持的部署方式是使用 Docker Compose 同时启动 ARTEX 和 PostgreSQL。
+Martex 需要自行部署。官方支持的部署方式是使用 Docker Compose 同时启动 Martex 和 PostgreSQL。
 执行探索任务需要大语言模型（LLM）的 API 密钥。你可以先启动控制台，稍后再通过界面添加密钥。
 
 | 安装方式 | 环境要求 | 适用场景 |
@@ -89,7 +89,7 @@ docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 
 ### 从其他机器访问
 
-控制台默认绑定 `127.0.0.1`。如果 ARTEX 运行在 WSL 内而你要从 Windows 访问，或需要跨主机访问远程服务器上的控制台，可以保留回环地址绑定并建立隧道。
+控制台默认绑定 `127.0.0.1`。如果 Martex 运行在 WSL 内而你要从 Windows 访问，或需要跨主机访问远程服务器上的控制台，可以保留回环地址绑定并建立隧道。
 
 ```bash
 ssh -L 8787:127.0.0.1:8787 user@server
@@ -127,7 +127,7 @@ docker compose up -d artex
 
 1. 运行 `docker compose ps`，确认 `postgres` 和 `artex` 都处于运行状态，没有反复重启。
 2. 运行 `docker compose port artex 8787`，确认存在端口映射。如果没有输出，可能用错了 Compose 文件，或叠加配置移除了端口。
-3. 在 Docker 宿主机上运行 `curl -sS http://127.0.0.1:8787/api/health`。如果返回 `{"ok":true}`，说明 ARTEX 已启动，请检查网络和浏览器。
+3. 在 Docker 宿主机上运行 `curl -sS http://127.0.0.1:8787/api/health`。如果返回 `{"ok":true}`，说明 Martex 已启动，请检查网络和浏览器。
 4. 运行 `docker compose logs --tail=120 artex` 查看启动日志。请勿分享初始化令牌。
 5. 如果浏览器与 Docker 不在同一台主机上，请参阅[从其他机器访问](#从其他机器访问)。
 
@@ -137,7 +137,7 @@ docker compose up -d artex
 
 ### SELinux 拒绝访问 `./data`、`./keys` 或 `./skills`
 
-在启用 SELinux 强制模式的 Fedora、RHEL、Rocky 或 Alma 上，绑定挂载需要安全标签。可选择叠加以下配置，为 `./data` 和 `./keys` 设置私有标签 `:Z`，确保只有 ARTEX 容器能读取密钥。沙箱执行器也要读取 `./skills`，因此该目录使用共享标签 `:z`。
+在启用 SELinux 强制模式的 Fedora、RHEL、Rocky 或 Alma 上，绑定挂载需要安全标签。可选择叠加以下配置，为 `./data` 和 `./keys` 设置私有标签 `:Z`，确保只有 Martex 容器能读取密钥。沙箱执行器也要读取 `./skills`，因此该目录使用共享标签 `:z`。
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.selinux.yml up -d
@@ -166,7 +166,7 @@ ls -RZ ./skills/
 
 在 Docker 外启动（`./install.sh` 的选项 2、`./start.sh` 或 `./artex`）时，智能体进程以非特权用户（UID 10001）运行。无法验证隔离是否生效时，服务会拒绝启动。
 
-- 如果提示 `the server is not root` 或 `the privilege drop is off`，请以 root 身份启动 ARTEX，例如运行 `sudo ./start.sh`。
+- 如果提示 `the server is not root` 或 `the privilege drop is off`，请以 root 身份启动 Martex，例如运行 `sudo ./start.sh`。
 - 如果提示 `the probe did not run through the Bash shim: exit status 126 ... Permission denied`，说明密钥目录与 `artex` 可执行文件所在目录相同。服务器将目录权限改为 0700 后，执行用户就无法运行程序。当前源码构建默认将密钥放在程序旁边的 `keys/` 中。对于旧构建，请先将已有的 `jwt.key` 和 `secret.key` 移入 `keys/`（缺少 `secret.key` 就无法解密已保存的密钥等数据），对程序所在目录执行一次 `chmod 755`，再设置 `ARTEX_JWT_KEY_DIR="$PWD/keys"` 启动程序。
 
 ### `fork/exec /usr/bin/bash: no such file or directory`
@@ -179,7 +179,7 @@ file /usr/bin/bash
 ldd /usr/bin/bash
 ```
 
-如果缺少 bash，请安装它（Debian/Ubuntu 使用 `apt-get install -y bash`，Alpine 使用 `apk add bash`）。如果只存在 `/bin/bash`，请以 root 身份运行 `ln -s /bin/bash /usr/bin/bash` 创建所需路径，或使用已包含 bash 的官方 Docker 镜像。修复后重启 ARTEX。
+如果缺少 bash，请安装它（Debian/Ubuntu 使用 `apt-get install -y bash`，Alpine 使用 `apk add bash`）。如果只存在 `/bin/bash`，请以 root 身份运行 `ln -s /bin/bash /usr/bin/bash` 创建所需路径，或使用已包含 bash 的官方 Docker 镜像。修复后重启 Martex。
 
 ### 右上角显示 `dev`
 

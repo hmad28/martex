@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="web/public/logo.svg" width="84" alt="ARTEX 标志" />
+<img src="web/public/logo.svg" width="84" alt="Martex 标志" />
 
-# ARTEX
+# Martex
 
 [English](README.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 **自主渗透测试，每项发现都有据可查。**
 
-ARTEX 是一个可自行部署的多智能体安全测试平台。规划器决定探索方向，执行器调用实际工具，
+Martex 是一个可自行部署的多智能体安全测试平台。规划器决定探索方向，执行器调用实际工具，
 每项发现都能追溯到相关资产和作为证据的 HTTP 流量。
 
 [![最新版本](https://badgen.net/github/release/BaaRai/ARTEX?label=release&color=6b34db)](https://github.com/BaaRai/ARTEX/releases)
@@ -27,7 +27,7 @@ ARTEX 是一个可自行部署的多智能体安全测试平台。规划器决�
 
 ---
 
-ARTEX 由大语言模型（LLM）驱动。规划器把测试目标拆分为多个意图，执行器调用工具完成各项意图，再将结果写回**两张相互关联的图谱**。一张记录已知的目标信息，另一张记录测试进度。每项发现都可以附上捕获的请求和响应作为证据。每次自主操作都受范围规则、审批机制和预算约束。
+Martex 由大语言模型（LLM）驱动。规划器把测试目标拆分为多个意图，执行器调用工具完成各项意图，再将结果写回**两张相互关联的图谱**。一张记录已知的目标信息，另一张记录测试进度。每项发现都可以附上捕获的请求和响应作为证据。每次自主操作都受范围规则、审批机制和预算约束。
 
 - **持续探索**。从拆解目标、分派意图到执行和回写，系统会反复推进这一过程，直至有证据证明目标达成。
 - **双图谱与统一审计记录**。共享资产图谱记录有哪些资产。每个任务的探索图谱记录尝试过什么、结果如何以及为何这样做。锚点将两张图谱关联起来。
@@ -37,7 +37,7 @@ ARTEX 由大语言模型（LLM）驱动。规划器把测试目标拆分为多�
 
 ---
 
-> **第一次安装 ARTEX？** [安装指南](INSTALL.zh-CN.md)介绍了如何用三条命令完成 Docker 安装、使用初始化令牌首次登录，以及如何排查常见安装错误。
+> **第一次安装 Martex？** [安装指南](INSTALL.zh-CN.md)介绍了如何用三条命令完成 Docker 安装、使用初始化令牌首次登录，以及如何排查常见安装错误。
 
 ## 快速开始
 
@@ -117,7 +117,7 @@ docker compose logs artex | grep "Setup token"
 
 ### 双图谱架构：探索图谱与资产图谱
 
-ARTEX 将测试对象和测试进度分别记录在两张独立的图谱中，并通过锚点将二者关联起来。
+Martex 将测试对象和测试进度分别记录在两张独立的图谱中，并通过锚点将二者关联起来。
 
 - **资产图谱（跨任务共享）**。按公司统一管理 `root_domain / subdomain / ip / service / app / endpoint`。智能体只需提交原始观察结果，程序负责计算父子关系和去重键。
 - **探索图谱（每个任务独立）**。记录任务的推理过程和进度。`goal / intent / fact / finding / hint` 节点通过 `spawns / derived_from / yields / proves` 等关系相连，可以沿图谱追溯结果的来源。
@@ -199,25 +199,25 @@ sequenceDiagram
   <summary>使用流量捕获扩展</summary>
 
   - 在 Chrome 或 Edge 中打开开发者模式，选择“加载已解压的扩展程序”，加载 `extension/` 目录。
-  - 在弹窗中设置 ARTEX 地址和令牌，在当前浏览的标签页上点击 **Start capture**。
-  - 正常使用网站。扩展会将文本请求和响应分批发送至已配置的 ARTEX 服务器上需要认证的 `POST /api/traffic/ingest`。图片、字体等二进制内容会被跳过，正文在 256 KiB 处截断，每批最多 50 条记录。
+  - 在弹窗中设置 Martex 地址和令牌，在当前浏览的标签页上点击 **Start capture**。
+  - 正常使用网站。扩展会将文本请求和响应分批发送至已配置的 Martex 服务器上需要认证的 `POST /api/traffic/ingest`。图片、字体等二进制内容会被跳过，正文在 256 KiB 处截断，每批最多 50 条记录。
   - 捕获的请求可能包含会话数据。请只捕获预定的标签页，完成后点击 **Stop**，即使系统设置中已关闭流量捕获也要停止扩展。
   - 关于使用 `AuthMatrix` 同时管理两个账号的普通和无痕浏览器会话，请参阅 [`docs/browser-sessions.md`](docs/browser-sessions.md)。
 
   </details>
 - **可实时查看和接管的共享浏览器**（功能 → 浏览器）。默认关闭，每次智能体运行都会启动自己的无头浏览器。通过 `-shared-browser` 或 `ARTEX_SHARED_BROWSER=true` 启用后，操作员可以实时查看浏览器，并在登录、验证码、邮件或短信验证、双因素认证等环节介入。
 
-  ARTEX 不使用 `AutomationControlled` 标志或改写 `HeadlessChrome` 用户代理等隐藏自动化行为的手段。出现人机验证时，系统会拒绝操作类工具调用，智能体通过 `ask_operator` 请求人工处理。点击**接管**，在实时视图中完成验证后点击**交还**，智能体即可在原标签页继续。空闲的接管锁或 `ask_operator` 暂停会在 `-shared-browser-lock-timeout` 或 `ARTEX_SHARED_BROWSER_LOCK_TIMEOUT` 规定的时间后自动解除，默认 `15m`。
+  Martex 不使用 `AutomationControlled` 标志或改写 `HeadlessChrome` 用户代理等隐藏自动化行为的手段。出现人机验证时，系统会拒绝操作类工具调用，智能体通过 `ask_operator` 请求人工处理。点击**接管**，在实时视图中完成验证后点击**交还**，智能体即可在原标签页继续。空闲的接管锁或 `ask_operator` 暂停会在 `-shared-browser-lock-timeout` 或 `ARTEX_SHARED_BROWSER_LOCK_TIMEOUT` 规定的时间后自动解除，默认 `15m`。
 
-  共享浏览器默认以无头模式运行。有些交互式登录需要真实窗口（如 MFA、SSO、WebAuthn 或反自动化组件）。这时可在启动 ARTEX 时指定 `-shared-browser-headed` 或 `ARTEX_BROWSER_HEADED=true`，并在服务器上提供 `DISPLAY`，例如挂载 X 套接字，或使用 Xvfb 配合 VNC/noVNC 辅助容器。如果 `DISPLAY` 为空，有界面模式会启动失败。原生窗口独立于 ARTEX 的接管锁，在窗口内操作不会延长锁定时间，交还控制权也不会关闭窗口。如果需要在原生窗口操作期间暂停智能体，请使用网页上的“接管”按钮。
+  共享浏览器默认以无头模式运行。有些交互式登录需要真实窗口（如 MFA、SSO、WebAuthn 或反自动化组件）。这时可在启动 Martex 时指定 `-shared-browser-headed` 或 `ARTEX_BROWSER_HEADED=true`，并在服务器上提供 `DISPLAY`，例如挂载 X 套接字，或使用 Xvfb 配合 VNC/noVNC 辅助容器。如果 `DISPLAY` 为空，有界面模式会启动失败。原生窗口独立于 Martex 的接管锁，在窗口内操作不会延长锁定时间，交还控制权也不会关闭窗口。如果需要在原生窗口操作期间暂停智能体，请使用网页上的“接管”按钮。
 
-  浏览器配置按任务或聊天会话隔离，保存在 `<data>/browser-profiles/<scope>`。在 Unix 上，CDP 使用 `--remote-debugging-pipe`，由服务端代理通过每次运行独立的令牌进行认证，阻止智能体的 `Bash` 直接控制 Chromium。流量捕获仅信任固定的 ARTEX 录制 CA 公钥信息（SPKI），同时保持证书校验。
+  浏览器配置按任务或聊天会话隔离，保存在 `<data>/browser-profiles/<scope>`。在 Unix 上，CDP 使用 `--remote-debugging-pipe`，由服务端代理通过每次运行独立的令牌进行认证，阻止智能体的 `Bash` 直接控制 Chromium。流量捕获仅信任固定的 Martex 录制 CA 公钥信息（SPKI），同时保持证书校验。
 
   **剩余风险**。Playwright MCP 和智能体的 `Bash` 使用相同的执行用户 UID。运行期间，同 UID 的智能体进程能够读取 Playwright MCP 的 `--cdp-endpoint` 参数中的临时令牌。运行结束时令牌立即撤销。Unix 上的 Chromium 不监听 TCP 端口，服务端 CDP 代理会为每个 HTTP 请求和 WebSocket 消息检查操作员接管状态及有效租约，确保接管期间智能体无法继续操作。
 
   **已知限制**。在 Linux 上，共享浏览器与 Playwright MCP、`playwright-cli` 一样，使用 `--no-sandbox` 运行 Chromium。镜像移除了 setuid 位，面板启用了 `no-new-privileges`，因此没有 setuid 沙箱辅助程序。Docker 的默认 seccomp 配置也不允许执行用户使用用户命名空间。如果渲染进程遭到攻击，隔离只依靠容器和执行用户的权限。该用户可以读取所有任务的会话记录和工作区。请评估风险后再打开页面，并及时更新含有 Chromium 安全修复的镜像。
 
-  任务智能体操作共享浏览器时，ARTEX 还会记录页面在获批主机上请求的 XHR、fetch、GraphQL、事件流和 WebSocket 路由。对于没有录制到请求和响应的路由（如浏览器拦截的请求），`traffic_surface` 会标记为 `browser_only`。系统只在内存中保存路由模板和名称，可通过 `ARTEX_CDP_HARVEST=off` 关闭。
+  任务智能体操作共享浏览器时，Martex 还会记录页面在获批主机上请求的 XHR、fetch、GraphQL、事件流和 WebSocket 路由。对于没有录制到请求和响应的路由（如浏览器拦截的请求），`traffic_surface` 会标记为 `browser_only`。系统只在内存中保存路由模板和名称，可通过 `ARTEX_CDP_HARVEST=off` 关闭。
 
 - **发现验证**。每项发现都有证据等级（POE）、验证状态和备注。只有绑定的证明材料或响应与逐字引用的证据相符，才会标记为 `verified`。核对引文之前会先解压 gzip/deflate 正文。发现列表支持批量更新状态，报告和导出文件会在状态旁显示证据强度。
 - **流量回放**。从流量详情打开已捕获的交互，可以按记录的方法、URL、请求头和正文重新发送请求。如果只加载了正文预览，回放按钮会保持禁用。
@@ -290,7 +290,7 @@ cd ARTEX
 
 打开 <http://localhost:8787>。`/setup` 会要求输入启动时输出的一次性初始化令牌，可用 `docker compose logs artex | grep "Setup token"` 查看。
 
-界面默认监听 `127.0.0.1`。要从另一台机器访问，或从 Windows 访问 WSL 中的 ARTEX，可在 `.env` 中设置 `ARTEX_BIND_ADDR=0.0.0.0`（首次设置仍受初始化令牌保护），也可以保留回环地址绑定并使用反向代理或 SSH 隧道。
+界面默认监听 `127.0.0.1`。要从另一台机器访问，或从 Windows 访问 WSL 中的 Martex，可在 `.env` 中设置 `ARTEX_BIND_ADDR=0.0.0.0`（首次设置仍受初始化令牌保护），也可以保留回环地址绑定并使用反向代理或 SSH 隧道。
 
 ### 方式二：Docker（从仓库构建或使用 GHCR 预构建镜像）
 
@@ -335,13 +335,13 @@ docker run -d --name artex \
 # → http://localhost:8787  (docker logs artex | grep "Setup token")
 ```
 
-在 `docker-compose.yml` 和 `docker-compose.ghcr.yml` 中，`POSTGRES_PASSWORD` 作为独立变量传给 ARTEX。服务器会对密码进行百分号编码后再写入连接 URL，因此密码可以包含 `/`、`?`、`%`、`@`、`:` 或空格。在 `.env` 中，含 `#` 的值应加引号，字面字符 `$` 应写成 `$$`。`ARTEX_PG_*` 变量接收原始密码，在 shell 中请用引号括起来。
+在 `docker-compose.yml` 和 `docker-compose.ghcr.yml` 中，`POSTGRES_PASSWORD` 作为独立变量传给 Martex。服务器会对密码进行百分号编码后再写入连接 URL，因此密码可以包含 `/`、`?`、`%`、`@`、`:` 或空格。在 `.env` 中，含 `#` 的值应加引号，字面字符 `$` 应写成 `$$`。`ARTEX_PG_*` 变量接收原始密码，在 shell 中请用引号括起来。
 
 镜像包含扫描工具链（`nmap`、`nuclei`、`httpx`、`katana`、`ffuf`、`dalfox`、`sqlmap`、`ripgrep`、`curl`、`npm` 等）、内置 nuclei 模板（`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`）、ffuf 字典（`$WORDLISTS_DIR=/opt/wordlists` 下的 `common.txt`、`api.txt`、`subdomains.txt` 和 `params.txt`，说明见 `wordlists/README.md`，更大的上游字典集见 `wordlists/fetch-seclists.sh`），以及 `/app/skills` 中的内置技能。下面的 GHCR Compose 文件会持久化 `./keys` 和 `./data`，不挂载宿主机上的 `skills/` 目录，默认使用镜像自带的技能。
 
 #### 使用预构建镜像部署 Compose 服务
 
-`docker-compose.ghcr.yml` 使用已发布的镜像运行同一套 ARTEX 和 PostgreSQL 服务，无须在本地构建。未通过 `ARTEX_IMAGE_TAG` 覆盖时，版本固定为 `0.7.3`。首次安装请下载该文件和 `.env.example`。
+`docker-compose.ghcr.yml` 使用已发布的镜像运行同一套 Martex 和 PostgreSQL 服务，无须在本地构建。未通过 `ARTEX_IMAGE_TAG` 覆盖时，版本固定为 `0.7.3`。首次安装请下载该文件和 `.env.example`。
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/docker-compose.ghcr.yml
@@ -375,7 +375,7 @@ Docker Desktop 在 Linux 虚拟机中运行容器，通过绑定挂载将宿主�
 
 在基础配置上叠加 `docker-compose.desktop.yml`，即可用 Docker 管理的命名卷替换这三个绑定挂载。命名卷位于虚拟机自己的文件系统中，服务器的权限加固可以正常生效，因此能**保持隔离开启**，无需使用 `-dev-insecure-no-isolation`。
 
-如果要迁移**已有的绑定挂载部署**，且 PostgreSQL 中已有加密数据，请务必在**首次执行 `up` 之前**将原有内容复制到 `keys` 和 `data` 命名卷，或设置 `ARTEX_SECRET_KEY`。如果数据库中已有加密数据而 `keys` 卷为空，ARTEX 会拒绝启动。
+如果要迁移**已有的绑定挂载部署**，且 PostgreSQL 中已有加密数据，请务必在**首次执行 `up` 之前**将原有内容复制到 `keys` 和 `data` 命名卷，或设置 `ARTEX_SECRET_KEY`。如果数据库中已有加密数据而 `keys` 卷为空，Martex 会拒绝启动。
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml create artex
@@ -444,7 +444,7 @@ Get-Content -LiteralPath 'SHA256SUMS'
 
 将 `Hash` 的值与 `SHA256SUMS` 中完全相同文件名旁的校验和比较，十六进制字母不区分大小写。如果找不到对应条目、哈希不同或来源证明验证失败，请在查明原因之前将该压缩包视为未经验证。
 
-[发布工作流](.github/workflows/release.yml)提供的校验和与来源证明只覆盖该工作流构建的 ZIP 文件。`ARTEX-main.zip` 以及发布页上的 “Source code (zip)” 和 “Source code (tar.gz)” 由 GitHub 单独生成。分支快照会随分支更新，即使是同一提交的归档，其压缩后的字节也可能随时间变化。详见 [GitHub 源码归档说明](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)。
+[发布工作流](.github/workflows/release.yml)提供的校验和与来源证明只覆盖该工作流构建的 ZIP 文件。`Martex-main.zip` 以及发布页上的 “Source code (zip)” 和 “Source code (tar.gz)” 由 GitHub 单独生成。分支快照会随分支更新，即使是同一提交的归档，其压缩后的字节也可能随时间变化。详见 [GitHub 源码归档说明](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)。
 
 **如果杀毒软件对下载文件发出警报**，请立即停止使用该文件。已隔离或删除的文件请保持原状，不要关闭防护。校验和只能核对压缩包与发布清单是否一致，构建来源证明只能确认构建来源。安全警报仍需单独评估。
 
@@ -497,11 +497,11 @@ UPX 默认关闭。自解压程序可能与部分内核、虚拟化环境或安�
 
 可选变量包括 `ARTEX_LLM_PROVIDER`（`anthropic | openai | openai-responses | ollama | bedrock-gateway`）、`ARTEX_LLM_MODEL`、`ARTEX_LLM_BASE_URL` 和 `ARTEX_LLM_PROXY`。获取模型列表和测试连接默认只能访问公网地址。要测试本地服务，请将精确的 `host:port` 加入 `ARTEX_LLM_PRIVATE_ENDPOINTS`，多个条目以逗号分隔，例如 `host.docker.internal:11434`。使用自托管模型时，能否基于证据完成任务取决于四项设置，详见 [`docs/local-models.md`](docs/local-models.md)。
 
-有关 ARTEX 保存哪些数据以及如何删除这些数据，请参阅 [LLM 数据保留说明](docs/llm-data-retention.md)。
+有关 Martex 保存哪些数据以及如何删除这些数据，请参阅 [LLM 数据保留说明](docs/llm-data-retention.md)。
 
-**基础 URL 的填写方式**。使用 Anthropic 格式时，主机地址末尾**不要加** `/v1`（例如 `https://api.anthropic.com`），ARTEX 会自动追加 `/v1/messages`。使用 OpenAI 格式时，ARTEX 会追加 `/chat/completions`（`openai-responses` 则追加 `/responses`），所以基础 URL **应以** `/v1` 结尾，例如 `https://api.openai.com/v1`。
+**基础 URL 的填写方式**。使用 Anthropic 格式时，主机地址末尾**不要加** `/v1`（例如 `https://api.anthropic.com`），Martex 会自动追加 `/v1/messages`。使用 OpenAI 格式时，Martex 会追加 `/chat/completions`（`openai-responses` 则追加 `/responses`），所以基础 URL **应以** `/v1` 结尾，例如 `https://api.openai.com/v1`。
 
-**Responses 附加参数**。使用 **OpenAI (Responses API)** 配置时，可在 **Extra arguments (JSON)** 中填写 JSON 对象，为每次请求添加顶层字段。ARTEX 会拒绝已由系统管理的字段，包括 `store` 和 `prompt_cache_key`。例如，获准加入 [Daybreak Blue](https://developers.openai.com/api/docs/guides/daybreak) 的项目在使用 `gpt-5.6-sol` 时可以填写 `{"access_programs":{"cyber":"daybreak_blue"}}`。请按所链接的指南选择模型和访问计划值。界面不会根据模型名称推断计划。使用此配置前请测试连接。
+**Responses 附加参数**。使用 **OpenAI (Responses API)** 配置时，可在 **Extra arguments (JSON)** 中填写 JSON 对象，为每次请求添加顶层字段。Martex 会拒绝已由系统管理的字段，包括 `store` 和 `prompt_cache_key`。例如，获准加入 [Daybreak Blue](https://developers.openai.com/api/docs/guides/daybreak) 的项目在使用 `gpt-5.6-sol` 时可以填写 `{"access_programs":{"cyber":"daybreak_blue"}}`。请按所链接的指南选择模型和访问计划值。界面不会根据模型名称推断计划。使用此配置前请测试连接。
 
 **兼容 OpenAI 的网关**。任何提供 OpenAI 风格 `/v1/chat/completions` 端点的服务商都可以使用 **OpenAI** 格式。创建配置，格式选择 **OpenAI**，将 **Base URL** 设为网关的 `/v1` 根地址，粘贴密钥，然后点击“模型”旁的 **↻** 按钮加载模型列表（`GET /v1/models`）并选择模型。服务商后续新增的模型会在下次刷新时显示。例如，`https://api.example.com/v1` 网关使用其控制台提供的 API 密钥。
 
@@ -514,11 +514,11 @@ export ARTEX_LLM_MODEL="<model-id-from-the-catalog>"
 export OPENAI_API_KEY="<your-api-key>"
 ```
 
-`.example` 是保留的占位域名，请将示例中的 `/v1` 基础 URL、密钥和模型 ID 替换为实际值。网关有自己的数据保留政策，请在发送任务数据前查阅。ARTEX 的本地存储行为见 [LLM 数据保留说明](docs/llm-data-retention.md)。
+`.example` 是保留的占位域名，请将示例中的 `/v1` 基础 URL、密钥和模型 ID 替换为实际值。网关有自己的数据保留政策，请在发送任务数据前查阅。Martex 的本地存储行为见 [LLM 数据保留说明](docs/llm-data-retention.md)。
 
 **Bedrock 网关**。如果网关提供 Bedrock 的 `InvokeModel` 和 `InvokeModelWithResponseStream` 路径，并支持 Bearer 令牌认证，请在“系统 → 大语言模型”中选择 **Bedrock gateway**。填写网关基础 URL（如 `https://gateway.example.com/bedrock`）、完整的 Bedrock 模型 ID，并在 **Bearer token** 中填写令牌。如果需要静态请求头，请在 **Custom gateway headers** 中按 `Name: Value` 格式逐行填写。
 
-ARTEX 会追加 `/model/{model}/invoke`（流式请求使用 `/invoke-with-response-stream`），发送 `anthropic_version: bedrock-2023-05-31`，并解码 Bedrock 二进制事件流。InvokeModel 可以返回 Anthropic 消息或 OpenAI 聊天补全结果（正文位于 `choices[].message.content`，推理内容位于 `message.reasoning`）。即使以 `chat.completion.chunk` 分块返回，ARTEX 也会将聊天补全结果转换为相同的消息结构。如果网关以 HTTP 400 拒绝 Anthropic 请求体，ARTEX 会用 OpenAI 聊天补全格式重试一次，后续请求沿用该格式。
+Martex 会追加 `/model/{model}/invoke`（流式请求使用 `/invoke-with-response-stream`），发送 `anthropic_version: bedrock-2023-05-31`，并解码 Bedrock 二进制事件流。InvokeModel 可以返回 Anthropic 消息或 OpenAI 聊天补全结果（正文位于 `choices[].message.content`，推理内容位于 `message.reasoning`）。即使以 `chat.completion.chunk` 分块返回，Martex 也会将聊天补全结果转换为相同的消息结构。如果网关以 HTTP 400 拒绝 Anthropic 请求体，Martex 会用 OpenAI 聊天补全格式重试一次，后续请求沿用该格式。
 
 这种网关不支持获取模型列表，模型 ID 需手动填写。令牌和自定义请求头的值在数据库中加密保存，界面上只能写入。修改网关 URL 后必须重新输入令牌，避免已保存的凭据被发送到其他主机。此格式适用于 Bearer 认证网关，不支持用 SigV4 凭据直连 AWS Bedrock。
 
@@ -548,7 +548,7 @@ ARTEX_ANTIPOLL_MUTATE_TOOLS=mcp__foo__custom_action
 
 另有独立的失败循环检测。相同的调用连续 3 次返回相同错误时，执行器会暂停。`ARTEX_FAILLOOP_REPEAT` 的默认值和范围与前述重复次数相同。`ExecuteExtraTool` 或 MCP 的失败按内部工具名计数。这些设置不会改变 Bash 或 WebFetch 的匹配方式。
 
-**请求频率配置（默认关闭）**。`ARTEX_NOISE_PROFILE` 调节 ARTEX 发往目标的请求频率，包括 WebFetch、HTTP 自定义工具和信息补充探测。未设置或设为 `off` 时，不限速也不缓存。各档的限制按主机计算。
+**请求频率配置（默认关闭）**。`ARTEX_NOISE_PROFILE` 调节 Martex 发往目标的请求频率，包括 WebFetch、HTTP 自定义工具和信息补充探测。未设置或设为 `off` 时，不限速也不缓存。各档的限制按主机计算。
 
 | 配置 | 每秒请求数 | 突发上限 | 最大并发请求数 | GET 缓存时间 |
 | --- | ---: | ---: | ---: | ---: |
@@ -558,7 +558,7 @@ ARTEX_ANTIPOLL_MUTATE_TOOLS=mcp__foo__custom_action
 
 启用后会加入随机延迟，遇到 429/503 时退避（遵循 `Retry-After`，仅对 GET、HEAD 和 OPTIONS 进行有限次数的重试），合并正在进行的相同 GET 请求并短暂缓存结果。POST、PUT、PATCH 和 DELETE 不会被缓存。每分钟为每台主机记录一条统计日志。`ARTEX_TARGET_USER_AGENT` 用于给未指定 User-Agent 的目标请求补充该请求头。
 
-开启流量捕获时，Bash 中经代理发出的请求（例如 curl、wget、python-requests）也会应用相同的主机速率和随机延迟，并计入相同的统计日志。并发上限、重试和缓存只适用于 ARTEX 自身的请求。这种限速只能尽力执行，无法作为安全边界。它不覆盖 nmap 等直接发包的扫描器，也不覆盖未经过代理的命令（例如使用了 `--noproxy` 或移除了代理环境变量的命令）。关闭流量捕获后，从 Bash 启动的命令均不受此限速机制约束。低速运行提示仍会提供对应的速率参数。
+开启流量捕获时，Bash 中经代理发出的请求（例如 curl、wget、python-requests）也会应用相同的主机速率和随机延迟，并计入相同的统计日志。并发上限、重试和缓存只适用于 Martex 自身的请求。这种限速只能尽力执行，无法作为安全边界。它不覆盖 nmap 等直接发包的扫描器，也不覆盖未经过代理的命令（例如使用了 `--noproxy` 或移除了代理环境变量的命令）。关闭流量捕获后，从 Bash 启动的命令均不受此限速机制约束。低速运行提示仍会提供对应的速率参数。
 
 系统设置中的 **Target noise** 卡片可以实时切换配置并查看每台主机的计数，无须重启。保存后，界面设置优先于 `ARTEX_NOISE_PROFILE`。
 
@@ -578,7 +578,7 @@ ARTEX_ANTIPOLL_MUTATE_TOOLS=mcp__foo__custom_action
 
 **DNS 信息补充的出站策略**。异步信息补充引擎直接查询 DNS，不使用录制代理。配置的 HTTP 代理不会转发或隐藏这些查询。`ARTEX_DNS_RESOLVERS` 用于选择解析器。未设置时使用部署环境的 `/etc/resolv.conf`，设为 `off` 可关闭 DNS 信息补充。也可以指定用逗号分隔的 `IP`、`IP:port` 或 `host:port` 列表，将查询限制在这些解析器上。没有可用解析器时，此功能会保持关闭，不会回退到公共解析器。
 
-**扫描器 User-Agent（按任务启用）**。为受支持的目标请求添加固定的 ARTEX User-Agent，方便防守方将流量与已授权的评估关联起来。详见[配置与 WAF 排查指南](docs/scanner-user-agent.md)。
+**扫描器 User-Agent（按任务启用）**。为受支持的目标请求添加固定的 Martex User-Agent，方便防守方将流量与已授权的评估关联起来。详见[配置与 WAF 排查指南](docs/scanner-user-agent.md)。
 
 **智能体低速运行指引（默认关闭）**。设置请求频率配置后，规划器、执行器、主智能体和聊天智能体会收到程序内置的提示，列出每台主机的限制及已安装扫描器对应的速率和延迟参数。提示要求一次只测试一台主机，遇到 429/503 时退避，不得为赶进度提高请求速率。
 
@@ -599,12 +599,12 @@ ARTEX_ANTIPOLL_MUTATE_TOOLS=mcp__foo__custom_action
 
 ### 外部 PostgreSQL
 
-ARTEX 支持外部 PostgreSQL 16 及以上版本。`docker-compose.yml` 中的 `postgres` 服务是随附的默认选项。数据库在启动时配置，是系统的唯一权威数据源，因此界面不提供运行时切换数据库的功能。要切换实例，请修改环境变量并重启服务器。
+Martex 支持外部 PostgreSQL 16 及以上版本。`docker-compose.yml` 中的 `postgres` 服务是随附的默认选项。数据库在启动时配置，是系统的唯一权威数据源，因此界面不提供运行时切换数据库的功能。要切换实例，请修改环境变量并重启服务器。
 
 可以使用完整连接字符串，也可以分别配置各个连接参数。
 
 - **`ARTEX_PG_DSN`**。填写完整的 PostgreSQL 连接 URL，例如 `postgres://artex:pass@db.example.internal:5432/artex?sslmode=require`。设置后优先于 `ARTEX_PG_*` 变量。用户名或密码中的 URL 特殊字符需自行进行百分号编码。
-- **`ARTEX_PG_*` 分项配置**。当密码含有 `/`、`?`、`%`、`@`、`:` 或空格时，建议采用此方式。ARTEX 会对用户名和密码进行百分号编码，并在启动时从环境中移除 `ARTEX_PG_PASSWORD`。
+- **`ARTEX_PG_*` 分项配置**。当密码含有 `/`、`?`、`%`、`@`、`:` 或空格时，建议采用此方式。Martex 会对用户名和密码进行百分号编码，并在启动时从环境中移除 `ARTEX_PG_PASSWORD`。
   - `ARTEX_PG_HOST` 为 PostgreSQL 主机地址。
   - `ARTEX_PG_PORT` 为 PostgreSQL 端口，默认 `5432`。
   - `ARTEX_PG_USER` 为数据库用户名。
@@ -614,7 +614,7 @@ ARTEX 支持外部 PostgreSQL 16 及以上版本。`docker-compose.yml` 中的 `
 
 #### 在 Compose 中移除内置的 `postgres` 服务
 
-要通过 Docker Compose 让 ARTEX 连接外部 PostgreSQL 服务器，请从 `docker-compose.yml` 中移除 `postgres` 服务、`depends_on` 配置块和 `pgdata` 卷，并将 `artex` 指向自己的数据库。
+要通过 Docker Compose 让 Martex 连接外部 PostgreSQL 服务器，请从 `docker-compose.yml` 中移除 `postgres` 服务、`depends_on` 配置块和 `pgdata` 卷，并将 `artex` 指向自己的数据库。
 
 ```yaml
 services:
@@ -690,14 +690,14 @@ server {
 }
 ```
 
-**反向代理后的登录限速**。每个客户端 IP 每分钟最多尝试登录 10 次。使用反向代理时，ARTEX 看到的连接都来自代理地址。如果不做额外配置，所有用户将共用同一限额，攻击者连续登录失败 10 次就可能使包括管理员在内的所有用户最多 15 分钟无法登录。请保留 `X-Forwarded-For` 配置行，并将 `ARTEX_TRUSTED_PROXIES` 设为 ARTEX 实际看到的代理来源地址。该变量接受逗号分隔的 CIDR 列表，默认为空。
+**反向代理后的登录限速**。每个客户端 IP 每分钟最多尝试登录 10 次。使用反向代理时，Martex 看到的连接都来自代理地址。如果不做额外配置，所有用户将共用同一限额，攻击者连续登录失败 10 次就可能使包括管理员在内的所有用户最多 15 分钟无法登录。请保留 `X-Forwarded-For` 配置行，并将 `ARTEX_TRUSTED_PROXIES` 设为 Martex 实际看到的代理来源地址。该变量接受逗号分隔的 CIDR 列表，默认为空。
 
-- **nginx 与 ARTEX 都运行在宿主机上**（二进制程序或 `./start.sh`）。对端地址是 `127.0.0.1`，启动时设置 `ARTEX_TRUSTED_PROXIES=127.0.0.1/32`。
-- **nginx 在宿主机上，ARTEX 在 Docker 中**（`docker-compose.yml`）。容器看到的来源是 Docker 网桥网关（`172.x` 地址），与 `127.0.0.1` 不同。运行 `docker network inspect artex_default --format '{{(index .IPAM.Config 0).Gateway}}'` 查询网关地址（网络名为 `<project directory>_default`）。在 `.env` 中设置 `ARTEX_TRUSTED_PROXIES=<gateway>/32`，然后运行 `docker compose up -d`。
+- **nginx 与 Martex 都运行在宿主机上**（二进制程序或 `./start.sh`）。对端地址是 `127.0.0.1`，启动时设置 `ARTEX_TRUSTED_PROXIES=127.0.0.1/32`。
+- **nginx 在宿主机上，Martex 在 Docker 中**（`docker-compose.yml`）。容器看到的来源是 Docker 网桥网关（`172.x` 地址），与 `127.0.0.1` 不同。运行 `docker network inspect artex_default --format '{{(index .IPAM.Config 0).Gateway}}'` 查询网关地址（网络名为 `<project directory>_default`）。在 `.env` 中设置 `ARTEX_TRUSTED_PROXIES=<gateway>/32`，然后运行 `docker compose up -d`。
 
-只有对端位于可信列表中时，ARTEX 才会从右向左读取 `X-Forwarded-For`，取第一个不属于可信代理的地址。来自其他对端的该请求头会被忽略。可信代理可以声明任意客户端地址，请只信任自己管理的代理。
+只有对端位于可信列表中时，Martex 才会从右向左读取 `X-Forwarded-For`，取第一个不属于可信代理的地址。来自其他对端的该请求头会被忽略。可信代理可以声明任意客户端地址，请只信任自己管理的代理。
 
-**安全响应头**。所有响应都包含 `X-Content-Type-Options: nosniff`、同源来源网址策略和含 `frame-ancestors 'self'` 的内容安全策略（CSP）。控制台页面还会收到 `Permissions-Policy` 和 COOP/CORP。只有确认请求使用 HTTPS 时，ARTEX 才会发送 `Strict-Transport-Security`。这包括直接使用 TLS，或可信代理发送 `X-Forwarded-Proto: https` 的情况。在前置 nginx 时，设置上述 `ARTEX_TRUSTED_PROXIES` 后，443 端口的响应就会带上 HSTS。
+**安全响应头**。所有响应都包含 `X-Content-Type-Options: nosniff`、同源来源网址策略和含 `frame-ancestors 'self'` 的内容安全策略（CSP）。控制台页面还会收到 `Permissions-Policy` 和 COOP/CORP。只有确认请求使用 HTTPS 时，Martex 才会发送 `Strict-Transport-Security`。这包括直接使用 TLS，或可信代理发送 `X-Forwarded-Proto: https` 的情况。在前置 nginx 时，设置上述 `ARTEX_TRUSTED_PROXIES` 后，443 端口的响应就会带上 HSTS。
 
 **嵌入控制台**。若要在管理平台的 iframe 中显示控制台，请将 `ARTEX_FRAME_ANCESTORS` 设为逗号分隔的 HTTPS 父页面源列表，例如 `https://console.example.com`。列表非空时，CSP 的 `frame-ancestors` 会包含这些源，响应中不再发送 `X-Frame-Options`。默认列表为空，保留 `frame-ancestors 'self'` 和 `X-Frame-Options: SAMEORIGIN`。只应列出自己控制的源，因为这些源下的页面可以利用操作员已登录的会话嵌入控制台。此处不接受明文 HTTP 地址，CSP 还会匹配其升级后的 HTTPS 地址。
 
@@ -715,7 +715,7 @@ server {
 - **命令显示 `(empty)` 或 `(failed to load)`**。会话记录中没有可供显示的输入详情，或无法加载详情。如果会话记录中实际包含命令，请在报告中说明这一差异。
 - **输出显示 `[]`**。这是记录下来的结果正文。请分别核对该行的成功或失败标记及其输入，再判断实际执行了什么。
 
-如果问题反复发生，请提供 ARTEX 的版本或提交、模型及其版本，以及脱敏后的相关输入和结果片段。分享前请移除凭据、目标数据和其他敏感内容。
+如果问题反复发生，请提供 Martex 的版本或提交、模型及其版本，以及脱敏后的相关输入和结果片段。分享前请移除凭据、目标数据和其他敏感内容。
 
 ### 审阅已发布的漏洞公告
 
@@ -744,7 +744,7 @@ gunzip -c backups/artex-db-<timestamp>.sql.gz | docker compose exec -T postgres 
 
 数据库里的敏感信息使用 `keys/secret.key` 加密。该文件首次启动时生成，权限为 0600，与 `jwt.key` 位于同一目录。受保护的数据包括 LLM API 密钥、代理和网关自定义请求头、MCP 环境变量、任务凭据、通知渠道配置、聊天机器人令牌、Brave/Tavily 搜索密钥、网页搜索和全局代理、自定义工具执行配置、流量捕获代理的重写规则。
 
-**缺少该密钥时，无法从数据库备份中恢复这些敏感信息**。备份数据库的同时，请另行备份 `keys/` 并分开保存。没有持久化磁盘的部署应设置 `ARTEX_SECRET_KEY`，值为 32 字节、采用 Base64 或十六进制编码的密钥，例如可用 `openssl rand -base64 32` 生成。如果数据库中存在加密数据却没有可用密钥，ARTEX 会拒绝启动。
+**缺少该密钥时，无法从数据库备份中恢复这些敏感信息**。备份数据库的同时，请另行备份 `keys/` 并分开保存。没有持久化磁盘的部署应设置 `ARTEX_SECRET_KEY`，值为 32 字节、采用 Base64 或十六进制编码的密钥，例如可用 `openssl rand -base64 32` 生成。如果数据库中存在加密数据却没有可用密钥，Martex 会拒绝启动。
 
 以下示例添加到运维人员的 crontab 后，每天 03:20 执行备份。
 
@@ -754,13 +754,13 @@ gunzip -c backups/artex-db-<timestamp>.sql.gz | docker compose exec -T postgres 
 
 ### 更新与升级
 
-> 升级会替换程序，保留 PostgreSQL 卷 `pgdata`、`./data`（流量索引、任务文件、会话记录）、`./keys`（`jwt.key`、`secret.key`）和 `./skills`。**无须手动操作数据库**。每次启动时，ARTEX 会先应用内嵌的 `schema.sql` 基线，再按依赖顺序执行[待处理的迁移](docs/ARCHITECTURE.md#database-migrations)，每次迁移使用独立的事务。启动新版本的程序即可完成升级。升级前请备份 `./data`、`keys/` 和数据库。
+> 升级会替换程序，保留 PostgreSQL 卷 `pgdata`、`./data`（流量索引、任务文件、会话记录）、`./keys`（`jwt.key`、`secret.key`）和 `./skills`。**无须手动操作数据库**。每次启动时，Martex 会先应用内嵌的 `schema.sql` 基线，再按依赖顺序执行[待处理的迁移](docs/ARCHITECTURE.md#database-migrations)，每次迁移使用独立的事务。启动新版本的程序即可完成升级。升级前请备份 `./data`、`keys/` 和数据库。
 
 > **在 Windows/macOS 上使用 [Docker Desktop 叠加配置](#在-windows-和-macos-上使用-docker-desktop)时**，`data`、`keys`、`skills` 都是命名卷。`data` 和 `keys` 会在升级时保留。`skills` 卷只在首次创建时从镜像初始化，已有卷不会自动获得新镜像中更新的内置技能。
 >
 > 升级后，如果本地有仓库副本，可用 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills` 更新技能。如果仅使用 GHCR 镜像，请先执行 `docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml down` 停止服务（本地构建改用 `-f docker-compose.yml`）。通过 `docker compose ... config --volumes` 和 `docker volume ls` 确认项目的卷名后，执行 `docker volume rm <project>_skills` 移除该卷。下次启动时会从新镜像重新载入内置技能。也可以绑定挂载宿主机上的自定义技能目录。
 
-**更新提示（默认关闭）**。启动 ARTEX 时设置 `ARTEX_UPDATE_CHECK=1`，系统就会通过 GitHub 公开的 Releases API 查询最新标签。每 24 小时最多查询一次，结果缓存在内存中。检查失败时，在此期间不会重试。发现新版本后，网页会显示一条可关闭的提示，附有 Releases 链接。请求仅发送 `User-Agent: artex-update-check`。未设置此变量时，ARTEX 不会请求更新信息，也不会显示提示。
+**更新提示（默认关闭）**。启动 Martex 时设置 `ARTEX_UPDATE_CHECK=1`，系统就会通过 GitHub 公开的 Releases API 查询最新标签。每 24 小时最多查询一次，结果缓存在内存中。检查失败时，在此期间不会重试。发现新版本后，网页会显示一条可关闭的提示，附有 Releases 链接。请求仅发送 `User-Agent: artex-update-check`。未设置此变量时，Martex 不会请求更新信息，也不会显示提示。
 
 #### 升级 2026-10-23 之前克隆的仓库
 
@@ -845,7 +845,7 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 
 ## 系统架构
 
-ARTEX 是**由大语言模型驱动的多智能体自主渗透测试系统**，由内嵌 Next.js 界面的 Go 单体后端和 PostgreSQL 组成。智能体能力来自 [`norma`](https://github.com/Autumn-27/norma) SDK（`agentcore`、`tool`、`permission`、`harness`、`memory`、`transcript`）。系统以**双图谱架构**为核心，通过**执行器之间的进程级信息交换**和**规划器跨轮次共享的待办清单**自主推进任务。
+Martex 是**由大语言模型驱动的多智能体自主渗透测试系统**，由内嵌 Next.js 界面的 Go 单体后端和 PostgreSQL 组成。智能体能力来自 [`norma`](https://github.com/Autumn-27/norma) SDK（`agentcore`、`tool`、`permission`、`harness`、`memory`、`transcript`）。系统以**双图谱架构**为核心，通过**执行器之间的进程级信息交换**和**规划器跨轮次共享的待办清单**自主推进任务。
 
 ```mermaid
 flowchart TB
@@ -911,7 +911,7 @@ flowchart TB
 
 部署和运行时的主要安全措施如下。
 
-- **敏感数据加密存储**。LLM 密钥、代理和网关请求头、MCP 环境变量、任务凭据、通知配置、聊天机器人令牌、搜索密钥、各类代理、自定义工具执行配置、捕获代理重写规则以及流量证据快照，均使用 `keys/secret.key`（或 `ARTEX_SECRET_KEY`）通过 AES-256-GCM 加密。存在加密数据却没有可用密钥时，ARTEX 会拒绝启动。
+- **敏感数据加密存储**。LLM 密钥、代理和网关请求头、MCP 环境变量、任务凭据、通知配置、聊天机器人令牌、搜索密钥、各类代理、自定义工具执行配置、捕获代理重写规则以及流量证据快照，均使用 `keys/secret.key`（或 `ARTEX_SECRET_KEY`）通过 AES-256-GCM 加密。存在加密数据却没有可用密钥时，Martex 会拒绝启动。
 - **首次设置**。`/setup` 要求输入启动时输出的一次性令牌。界面默认绑定 `127.0.0.1`。
 - **登录保护**。每个客户端 IP 每分钟最多尝试 10 次。使用反向代理时，可通过 `ARTEX_TRUSTED_PROXIES` 正确识别客户端地址。
 - **不可信工具输出**。默认对所有智能体的工具输出加上数据边界标记，降低提示注入风险。
@@ -921,7 +921,7 @@ flowchart TB
 
 ## 关于本项目
 
-本仓库由社区持续维护，延续了 [Autumn-27](https://github.com/Autumn-27) 最初开发的 ARTEX。社区版在原版基础上独立开发功能并修复问题，变更记录见 [`CHANGELOG.md`](CHANGELOG.md)。项目沿用 AGPL-3.0 许可证。由于原仓库已不再公开，上面的链接指向原作者的个人主页。
+本仓库由社区持续维护，延续了 [Autumn-27](https://github.com/Autumn-27) 最初开发的 Martex。社区版在原版基础上独立开发功能并修复问题，变更记录见 [`CHANGELOG.md`](CHANGELOG.md)。项目沿用 AGPL-3.0 许可证。由于原仓库已不再公开，上面的链接指向原作者的个人主页。
 
 ---
 
@@ -942,7 +942,7 @@ flowchart TB
 
 > **重要提示**。开源许可证本身不限制软件的使用方式。以下使用限制和免责声明是维护者提出的附加条款。
 
-**ARTEX 是一款进攻性安全工具。仅限用于你拥有或已获明确授权测试的系统，包括自己的实验室、经授权的组织资产，或漏洞赏金计划及漏洞披露计划在其公布的范围和测试规则内允许测试的目标。任何未经授权的使用都违反这些条款。**
+**Martex 是一款进攻性安全工具。仅限用于你拥有或已获明确授权测试的系统，包括自己的实验室、经授权的组织资产，或漏洞赏金计划及漏洞披露计划在其公布的范围和测试规则内允许测试的目标。任何未经授权的使用都违反这些条款。**
 
 ### 允许的用途
 
@@ -969,7 +969,7 @@ flowchart TB
 ## 容器沙箱（默认 `ARTEX_SANDBOX=required`）
 
 > **不兼容变更**。`ARTEX_SANDBOX` 现在默认为 `required`。智能体命令（`Bash`、shell、自定义命令或脚本工具）通过 `artex-runner` 在每个任务独立的一次性 `artex-worker` 容器中执行，不再在面板容器中执行。
-> 如果 `artex-runner` 不可用，ARTEX 会拒绝启动新任务，并暂停运行中的任务，不会回退到本地执行。
+> 如果 `artex-runner` 不可用，Martex 会拒绝启动新任务，并暂停运行中的任务，不会回退到本地执行。
 > 本地开发时如需显式关闭沙箱，可设置 `ARTEX_SANDBOX=off`。启动日志会显示醒目警告，每个任务的事件日志中也会写入 `sandbox=off`。
 
 `docker-compose.yml` 和 GHCR 的 Compose 文件都包含运行器、执行器和代理服务。`install.sh` 和 `update.sh` 会生成 `ARTEX_RUNNER_TOKEN` 并构建这三个镜像。

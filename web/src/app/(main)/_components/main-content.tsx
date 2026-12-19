@@ -31,7 +31,7 @@ function isFullBleed(pathname: string) {
   return normalized.startsWith("/function/tasks/");
 }
 
-const RELEASES_URL = "https://github.com/BaaRai/ARTEX/releases";
+const RELEASES_URL = "https://github.com/BaaRai/Martex/releases";
 const UPDATE_DISMISSED_KEY = "martex-update-dismissed";
 
 export function MainContent({ children }: { children: ReactNode }) {

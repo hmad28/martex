@@ -444,7 +444,7 @@ function mockBuildPoCBundleResponse(finding: (typeof mockFindings)[number]): PoC
     steps.length > 0
       ? [
           "#!/usr/bin/env python3",
-          `"""ARTEX PoC bundle for finding #${numericFindingID}: ${bundle.title}."""`,
+          `"""Martex PoC bundle for finding #${numericFindingID}: ${bundle.title}."""`,
           "import os, urllib.request",
           "",
           ...params.map((p) => `${p.name} = os.environ["${p.name}"]`),
@@ -468,7 +468,7 @@ function mockBuildPoCBundleResponse(finding: (typeof mockFindings)[number]): PoC
       ? [
           "#!/usr/bin/env bash",
           "set -euo pipefail",
-          `# ARTEX PoC bundle for finding #${numericFindingID}: ${bundle.title}`,
+          `# Martex PoC bundle for finding #${numericFindingID}: ${bundle.title}`,
           ...params.map((p) => `: "\${${p.name}:?Set ${p.name} before running}"`),
           ...steps.map((s) => {
             const parts = ["curl", "-fsS", "-X", s.method];

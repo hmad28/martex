@@ -1,10 +1,10 @@
-# ARTEX installieren
+# Martex installieren
 
 [English](INSTALL.md) · [Bahasa Indonesia](INSTALL.id.md) · [Deutsch](INSTALL.de.md) · [日本語](INSTALL.ja.md) · [Русский](INSTALL.ru.md) · [简体中文](INSTALL.zh-CN.md)
 
 > Deutsche Übersetzung von [INSTALL.md](INSTALL.md). Bei Abweichungen ist die englische Fassung die offizielle Referenz.
 
-ARTEX ist selbstgehostet. Das unterstützte Setup ist Docker Compose, das ARTEX und PostgreSQL
+Martex ist selbstgehostet. Das unterstützte Setup ist Docker Compose, das Martex und PostgreSQL
 zusammen startet. Für die Erkundung brauchst du einen LLM-API-Schlüssel, aber die Konsole startet auch ohne
 und du kannst ihn später in der UI hinzufügen.
 
@@ -115,7 +115,7 @@ Migration eines bestehenden Verzeichnisses `keys` und `data`.
 
 ### Zugriff von einem anderen Rechner
 
-Die Konsole bindet standardmäßig `127.0.0.1`. Um sie von Windows aus zu erreichen, wenn ARTEX in WSL läuft, von einem
+Die Konsole bindet standardmäßig `127.0.0.1`. Um sie von Windows aus zu erreichen, wenn Martex in WSL läuft, von einem
 Remote-Server oder einem anderen Host, behalte entweder die Loopback-Bindung und verwende einen Tunnel:
 
 ```bash
@@ -167,7 +167,7 @@ und Compose liest die Shell vor `.env`. Entferne sie mit `unset ARTEX_RUNNER_TOK
 1. `docker compose ps` muss `postgres` und `artex` als laufend zeigen, nicht als neu startend.
 2. `docker compose port artex 8787` muss ein Mapping zeigen. Wenn nichts ausgegeben wird, hast du die falsche
    Compose-Datei gestartet oder ein Override hat die Ports entfernt.
-3. `curl -sS http://127.0.0.1:8787/api/health` auf dem Docker-Host. Gibt es `{"ok":true}` zurück, läuft ARTEX
+3. `curl -sS http://127.0.0.1:8787/api/health` auf dem Docker-Host. Gibt es `{"ok":true}` zurück, läuft Martex
    und das Problem liegt im Netzwerk oder Browser.
 4. Lies das Startlog: `docker compose logs --tail=120 artex`. Teile das Setup-Token nicht.
 5. Wenn der Browser nicht auf dem Docker-Host läuft, siehe [Zugriff von einem anderen Rechner](#zugriff-von-einem-anderen-rechner).
@@ -182,7 +182,7 @@ Windows- oder 9p-Mount.
 ### SELinux verweigert den Zugriff auf `./data`, `./keys` oder `./skills`
 
 Unter Fedora, RHEL, Rocky oder Alma mit SELinux im Enforcing-Modus braucht ein Bind-Mount ein Label. Lege das Opt-in-
-Overlay darüber, das private `:Z`-Labels auf `./data` und `./keys` anwendet, sodass nur der ARTEX-Container
+Overlay darüber, das private `:Z`-Labels auf `./data` und `./keys` anwendet, sodass nur der Martex-Container
 die Schlüssel lesen kann, und ein gemeinsames `:z`-Label auf `./skills`, das auch die Sandbox-Worker lesen:
 
 ```bash
@@ -220,7 +220,7 @@ Eine außerhalb von Docker gestartete Binary (`./install.sh` Option 2, `./start.
 Prozesse als unprivilegierten Executor (UID 10001) aus, und der Start ist fail-closed, wenn diese Isolation
 nicht geprüft werden kann:
 
-- `the server is not root` oder `the privilege drop is off`: Starte ARTEX als root, zum Beispiel
+- `the server is not root` oder `the privilege drop is off`: Starte Martex als root, zum Beispiel
   `sudo ./start.sh`.
 - `the probe did not run through the Bash shim: exit status 126 ... Permission denied`: Das Schlüssel-
   verzeichnis ist das Verzeichnis der Binary `artex`, das der Server auf 0700 setzt, sodass der Executor
@@ -242,7 +242,7 @@ ldd /usr/bin/bash
 
 Installiere bash, falls es fehlt (`apt-get install -y bash` auf Debian/Ubuntu, `apk add bash` auf Alpine).
 Wenn nur `/bin/bash` existiert, erstelle den erwarteten Pfad als root mit `ln -s /bin/bash /usr/bin/bash`, oder
-verwende das offizielle Docker-Image, das bash enthält. Starte ARTEX nach der Korrektur neu.
+verwende das offizielle Docker-Image, das bash enthält. Starte Martex nach der Korrektur neu.
 
 ### Oben rechts steht `dev`
 

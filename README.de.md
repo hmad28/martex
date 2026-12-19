@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="web/public/logo.svg" width="84" alt="ARTEX logo" />
+<img src="web/public/logo.svg" width="84" alt="Martex logo" />
 
-# ARTEX
+# Martex
 
 [English](README.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
@@ -30,7 +30,7 @@ und jeder Fund bleibt an die Assets und den HTTP-Datenverkehr gebunden, die ihn 
 
 > Deutsche Übersetzung von [README.md](README.md). Bei Abweichungen ist die englische Fassung die offizielle Referenz.
 
-ARTEX ist eine selbstgehostete, LLM-gesteuerte Penetrationstest-Plattform. Es ist kein Chat-Wrapper um
+Martex ist eine selbstgehostete, LLM-gesteuerte Penetrationstest-Plattform. Es ist kein Chat-Wrapper um
 einen Scanner: Ein Planner zerlegt ein Ziel in Intents, Worker führen sie mit echten Tools aus, und die
 Ergebnisse werden in **zwei verknüpfte Graphen** zurückgeschrieben: einen für das, was du über das Ziel weißt, und einen
 dafür, wie der Test voranschreitet. Jeder Fund kann die aufgezeichnete Anfrage und Antwort mitführen, die ihn
@@ -49,7 +49,7 @@ belegen, und jede autonome Aktion durchläuft Scope-Regeln, Freigabegates und Bu
 
 ---
 
-> **Installierst du ARTEX zum ersten Mal?** [INSTALL.md](INSTALL.md) enthält das Docker-Setup mit drei Befehlen,
+> **Installierst du Martex zum ersten Mal?** [INSTALL.md](INSTALL.md) enthält das Docker-Setup mit drei Befehlen,
 > den ersten Login mit dem Setup-Token und Lösungen für die häufigsten Installationsfehler.
 
 ## Schnellstart
@@ -150,7 +150,7 @@ den geordneten `llm_profile_ids`. Wird `llm_rotate` bei einer Aktualisierung weg
 
 ### Duale Graph-Architektur: Explorationsgraph + Asset-Graph
 
-ARTEX trennt *was die Ziele sind* von *wie weit der Test fortgeschritten ist* in zwei unabhängige
+Martex trennt *was die Ziele sind* von *wie weit der Test fortgeschritten ist* in zwei unabhängige
 Graphen, die durch Anker verbunden sind:
 
 - **Asset-Graph (aufgabenübergreifend gemeinsam genutzt).** Eine einzige Quelle der Wahrheit für `root_domain / subdomain / ip /
@@ -250,10 +250,10 @@ Worker auf den Intent beschränkt bleibt, den er beansprucht hat.
   <summary>Die Traffic-Capture-Erweiterung verwenden</summary>
 
   - Lade die entpackte Erweiterung aus `extension/` (Chrome/Edge: Entwicklermodus → „Entpackte Erweiterung laden“);
-  - Lege im Popup deine ARTEX-URL und dein Token fest und drücke dann im Tab, den du gerade
+  - Lege im Popup deine Martex-URL und dein Token fest und drücke dann im Tab, den du gerade
     durchsuchst, auf **Start capture**;
   - Nutze die Seite wie gewohnt; Textanfragen und -antworten werden gebündelt an `POST /api/traffic/ingest`
-    (authentifiziert) auf dem konfigurierten ARTEX-Server geschickt. Binäre Bodies (Bilder, Fonts) werden übersprungen,
+    (authentifiziert) auf dem konfigurierten Martex-Server geschickt. Binäre Bodies (Bilder, Fonts) werden übersprungen,
     Bodies bei 256 KiB abgeschnitten, Stapel auf 50 Einträge begrenzt;
   - Aufgezeichnete Anfragen können Sitzungsdaten enthalten. Zeichne nur den beabsichtigten Tab auf und drücke **Stop**,
     wenn du fertig bist, auch wenn Traffic Capture in den Systemeinstellungen ausgeschaltet ist.
@@ -268,15 +268,15 @@ Worker auf den Intent beschränkt bleibt, den er beansprucht hat.
   im selben Tab weitermacht (eine inaktive Bediener-Sperre oder ein `ask_operator`-Hold läuft automatisch nach
   `-shared-browser-lock-timeout` / `ARTEX_SHARED_BROWSER_LOCK_TIMEOUT` ab, standardmäßig `15m`). Standardmäßig läuft der
   gemeinsame Browser headless. Damit ein Bediener einen interaktiven Login abschließen kann, der ein echtes
-  Browserfenster braucht (MFA, SSO, WebAuthn, Anti-Automation-Widgets), starte ARTEX mit
+  Browserfenster braucht (MFA, SSO, WebAuthn, Anti-Automation-Widgets), starte Martex mit
   `-shared-browser-headed` oder `ARTEX_BROWSER_HEADED=true` und stelle ein `DISPLAY` auf dem Serverhost bereit
   (einen X-Socket-Mount oder einen Xvfb-+-VNC/noVNC-Sidecar). Der Headed-Modus schlägt beim Start fehl, wenn `DISPLAY`
-  leer ist, statt auf Headless zurückzufallen. Das native Fenster liegt außerhalb der Übernahme-Sperre von ARTEX:
+  leer ist, statt auf Headless zurückzufallen. Das native Fenster liegt außerhalb der Übernahme-Sperre von Martex:
   Eingaben in diesem Fenster verlängern die Sperre nicht, und Hand back schließt das Fenster nicht. Verwende die Web-
   Übernahme-Schaltfläche, wenn der Agent während der nativen Interaktion pausiert bleiben muss. Profile sind
   pro Aufgabe oder Chat-Sitzung unter `<data>/browser-profiles/<scope>` isoliert, CDP ist über
   `--remote-debugging-pipe` (Unix) hinter einem pro Lauf token-authentifizierten Server-Proxy isoliert, sodass Agent-`Bash`
-  Chromium nicht direkt steuern kann, und die Verkehrsaufzeichnung vertraut nur dem SPKI-Pin der ARTEX-Aufzeichnungs-CA, statt
+  Chromium nicht direkt steuern kann, und die Verkehrsaufzeichnung vertraut nur dem SPKI-Pin der Martex-Aufzeichnungs-CA, statt
   die Zertifikatsprüfung zu deaktivieren. Restrisiko: Da Playwright MCP unter derselben Executor-UID wie Agent-`Bash`
   läuft, ist das pro Lauf erzeugte Token in der `--cdp-endpoint`-Kommandozeile von Playwright MCP für Agent-Prozesse
   derselben UID lesbar, solange der Lauf aktiv ist; das Token wird sofort widerrufen, wenn der Lauf endet, Chromium bindet unter Unix
@@ -344,7 +344,7 @@ Worker auf den Intent beschränkt bleibt, den er beansprucht hat.
   Abschlussreserve befindet, hat nur noch diese Reserve übrig, sodass der wiederbelebte Lauf abschließt, statt einen
   weiteren Worker zu starten. Die Kostenschätzung pro Worker startet wieder bei den Standardwerten (50.000 Tokens und
   10 Turns), bis ein Worker in diesem Prozess fertig wird.
-- **Rausch-Governor**: `ARTEX_NOISE_PROFILE=quiet|balanced|aggressive` taktet Anfragen, die ARTEX an
+- **Rausch-Governor**: `ARTEX_NOISE_PROFILE=quiet|balanced|aggressive` taktet Anfragen, die Martex an
   Ziele sendet (Rate pro Host, Burst, In-Flight-Limit, Jitter, Backoff bei 429/503, kurzes GET-Caching).
   Mit gesetztem Profil erhalten Agenten außerdem Low-and-Slow-Flags für die installierten Scanner.
 - **Grenze für nicht vertrauenswürdige Ausgaben (standardmäßig an)**: Tool-Ergebnisse werden zwischen mit Nonces markierten
@@ -412,7 +412,7 @@ Panel, Runner und Sandbox-Images, startet den Stack) oder **② lokalen Build un
 (`docker compose logs artex | grep "Setup token"`).
 
 Die UI lauscht standardmäßig auf `127.0.0.1`. Um sie von einem anderen Rechner (oder unter Windows, wenn
-ARTEX in WSL läuft) zu erreichen, setze `ARTEX_BIND_ADDR=0.0.0.0` in `.env` (das Setup-Token schützt weiterhin die
+Martex in WSL läuft) zu erreichen, setze `ARTEX_BIND_ADDR=0.0.0.0` in `.env` (das Setup-Token schützt weiterhin die
 Erstinanspruchnahme), oder bleib bei Loopback und verwende einen Reverse-Proxy oder SSH-Tunnel.
 
 ### Option 2: Docker (Compose-Build aus dem Checkout oder vorgefertigtes GHCR-Image)
@@ -471,7 +471,7 @@ docker run -d --name artex \
 # → http://localhost:8787  (docker logs artex | grep "Setup token")
 ```
 
-In `docker-compose.yml` und `docker-compose.ghcr.yml` wird `POSTGRES_PASSWORD` als eigene Variable an ARTEX übergeben.
+In `docker-compose.yml` und `docker-compose.ghcr.yml` wird `POSTGRES_PASSWORD` als eigene Variable an Martex übergeben.
 Der Server prozent-kodiert es in die Verbindungs-URL, sodass ein Passwort `/`, `?`, `%`, `@`, `:` oder Leerzeichen enthalten darf.
 In `.env` setze einen Wert mit `#` in Anführungszeichen und schreibe `$$` für ein
 wörtliches `$`. Die `ARTEX_PG_*`-Variablen übernehmen das Passwort roh; setze es in einer Shell in Anführungszeichen.
@@ -487,7 +487,7 @@ eingebauten Skills des Images verwendet.
 
 #### Compose-Stack aus dem vorgefertigten Image
 
-`docker-compose.ghcr.yml` betreibt denselben ARTEX-+-PostgreSQL-Stack aus dem veröffentlichten Image, ohne
+`docker-compose.ghcr.yml` betreibt denselben Martex-+-PostgreSQL-Stack aus dem veröffentlichten Image, ohne
 Build aus dem Checkout. Es pinnt `0.7.3`, sofern `ARTEX_IMAGE_TAG` nichts anderes vorgibt. Lade die Datei und
 `.env.example` für die Erstinstallation herunter:
 
@@ -546,7 +546,7 @@ Rechte-Härtung des Servers greift, sodass die Isolation **aktiviert** bleibt (k
 
 Wenn du eine **bestehende Bind-Mount-Bereitstellung** migrierst, deren Postgres-Datenbank bereits
 verschlüsselte Geheimnisse enthält, befülle die Named Volumes `keys` und `data` **vor dem ersten `up`** (oder setze
-`ARTEX_SECRET_KEY`), sonst verweigert ARTEX den Start gegen eine Datenbank mit versiegelten Geheimnissen und
+`ARTEX_SECRET_KEY`), sonst verweigert Martex den Start gegen eine Datenbank mit versiegelten Geheimnissen und
 einem leeren `keys`-Volume:
 
 ```bash
@@ -645,7 +645,7 @@ schlägt die Attestierungsprüfung fehl, behandle das Archiv als unverifiziert, 
 
 Die Prüfsummen und Attestierungen aus dem [Release-Workflow](.github/workflows/release.yml)
 decken dessen gebaute ZIP-Dateien ab. GitHub erzeugt separat Quellarchive wie
-`ARTEX-main.zip` sowie „Source code (zip)“ und „Source code (tar.gz)“ auf der Release-Seite.
+`Martex-main.zip` sowie „Source code (zip)“ und „Source code (tar.gz)“ auf der Release-Seite.
 Ein Branch-Snapshot ändert sich, wenn der Branch fortschreitet, und selbst ein Archiv eines festen Commits
 kann über die Zeit andere komprimierte Bytes haben. Siehe [GitHubs Hinweise zu Quellarchiven](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives).
 
@@ -712,15 +712,15 @@ Laufzeitumgebung es unterstützt.
 `ARTEX_LLM_PROVIDER` (`anthropic | openai | openai-responses | ollama | bedrock-gateway`), `ARTEX_LLM_MODEL`,
 `ARTEX_LLM_BASE_URL`, `ARTEX_LLM_PROXY`. Die Modellliste und der Verbindungstest erreichen nur öffentliche Adressen; um einen lokalen Server zu testen, füge dessen genaues `host:port` zu `ARTEX_LLM_PRIVATE_ENDPOINTS` hinzu (kommagetrennt, zum Beispiel `host.docker.internal:11434`). Bei einem selbstgehosteten Modell siehe [docs/local-models.md](docs/local-models.md) für die vier Einstellungen, die darüber entscheiden, ob eine Aufgabe per Proof abgeschlossen werden kann.
 
-Siehe [LLM-Datenaufbewahrung](docs/llm-data-retention.md) dazu, was ARTEX speichert und wie man es entfernt.
+Siehe [LLM-Datenaufbewahrung](docs/llm-data-retention.md) dazu, was Martex speichert und wie man es entfernt.
 
 **Base-URL-Falle**: Für das Anthropic-Format gibst du den Host **ohne** `/v1` ein (zum Beispiel
-`https://api.anthropic.com`); ARTEX hängt `/v1/messages` an. OpenAI-Format-Provider hängen
+`https://api.anthropic.com`); Martex hängt `/v1/messages` an. OpenAI-Format-Provider hängen
 `/chat/completions` an (oder `/responses` für `openai-responses`), daher endet ihre Basis **mit** `/v1`
 (zum Beispiel `https://api.openai.com/v1`).
 
 **Zusätzliche Responses-Argumente**: Gib für ein **OpenAI (Responses API)**-Profil ein JSON-
-Objekt in **Extra arguments (JSON)** ein, um jeder Anfrage Felder auf oberster Ebene hinzuzufügen. ARTEX lehnt
+Objekt in **Extra arguments (JSON)** ein, um jeder Anfrage Felder auf oberster Ebene hinzuzufügen. Martex lehnt
 Felder ab, die es selbst kontrolliert, darunter `store` und `prompt_cache_key`. Ein zum Beispiel
 freigegebenes [Daybreak Blue](https://developers.openai.com/api/docs/guides/daybreak)-Projekt
 mit `gpt-5.6-sol` kann `{"access_programs":{"cyber":"daybreak_blue"}}` eingeben.
@@ -740,13 +740,13 @@ die Bedrock-Pfade `InvokeModel` und `InvokeModelWithResponseStream` bereitstellt
 Bearer-Token-Authentifizierung akzeptiert. Gib die Basis-URL des Gateways ein (zum Beispiel
 `https://gateway.example.com/bedrock`), die vollständige Bedrock-Modell-ID und das Token
 in **Bearer token**. Falls nötig, gib statische Header als ein `Name: Value` pro Zeile
-in **Custom gateway headers** ein. ARTEX hängt `/model/{model}/invoke` an (oder
+in **Custom gateway headers** ein. Martex hängt `/model/{model}/invoke` an (oder
 `/invoke-with-response-stream`), sendet `anthropic_version: bedrock-2023-05-31`
 und dekodiert den binären Ereignisstrom von Bedrock. InvokeModel kann entweder eine
 Anthropic-Nachricht oder eine OpenAI-Chat-Completion zurückgeben (`choices[].message.content`,
-mit Reasoning in `message.reasoning`); ARTEX passt die Chat-Completion an
+mit Reasoning in `message.reasoning`); Martex passt die Chat-Completion an
 dieselbe Nachrichtenform an, auch wenn sie als `chat.completion.chunk`-Frames
-eintrifft. Weist das Gateway den Anthropic-Anfragetext mit HTTP 400 zurück, wiederholt ARTEX den Versuch einmal
+eintrifft. Weist das Gateway den Anthropic-Anfragetext mit HTTP 400 zurück, wiederholt Martex den Versuch einmal
 mit einem OpenAI-Chat-Completion-Body und behält dieses Format für spätere
 Anfragen bei. Gib die Modell-ID manuell ein; dieses
 Gateway-Format hat keine Modelllisten-Operation. Token und Werte benutzerdefinierter Header
@@ -807,7 +807,7 @@ Aufruf dreimal mit demselben Fehler fehlgeschlagen ist (`ARTEX_FAILLOOP_REPEAT`,
 ein `ExecuteExtraTool`- oder MCP-Fehler wird unter dem inneren Tool-Namen gezählt. Kein Schalter ändert die
 Bash- oder WebFetch-Erkennung.
 
-**Rauschprofil (standardmäßig aus)**: `ARTEX_NOISE_PROFILE` taktet die Anfragen, die ARTEX an Ziele sendet
+**Rauschprofil (standardmäßig aus)**: `ARTEX_NOISE_PROFILE` taktet die Anfragen, die Martex an Ziele sendet
 (WebFetch, benutzerdefinierte HTTP-Tools, die Enrichment-Probe). Nicht gesetzt oder `off` behält das heutige Verhalten: kein Limit,
 kein Cache. `quiet` = 2 req/s pro Host (Burst 4, 1 in flight), `balanced` = 5 req/s (Burst 10, 2 in
 flight), `aggressive` = 20 req/s (Burst 40, 4 in flight). Ein Profil fügt Jitter hinzu, geht bei
@@ -852,7 +852,7 @@ die Hinweise zusammen mit der Schleifenerkennung ab.
 Einträgen beschränkt es auf diese Resolver. Ohne nutzbaren Resolver bleibt Enrichment deaktiviert,
 statt auf einen öffentlichen Resolver zurückzufallen.
 
-**Scanner-User-Agent (Opt-in pro Aufgabe)** fügt unterstützten Zielanfragen einen stabilen ARTEX-User-Agent hinzu,
+**Scanner-User-Agent (Opt-in pro Aufgabe)** fügt unterstützten Zielanfragen einen stabilen Martex-User-Agent hinzu,
 damit Defender sie einer freigegebenen Assessment-Aktion zuordnen können. Siehe die
 [Konfigurations- und WAF-Triage-Anleitung](docs/scanner-user-agent.md).
 
@@ -895,7 +895,7 @@ aufzeichnungs-Proxy).
 
 ### Externes PostgreSQL
 
-ARTEX unterstützt bereits eine externe PostgreSQL-16+-Instanz – der Dienst `postgres` in
+Martex unterstützt bereits eine externe PostgreSQL-16+-Instanz – der Dienst `postgres` in
 `docker-compose.yml` ist nur der gebündelte Standard. Da die Datenbank Startkonfiguration und
 die einzige Quelle der Wahrheit des Systems ist, gibt es keinen Datenbank-Umschalter zur Laufzeit in der UI: Ändere die
 Umgebungsvariablen und starte den Server neu, um auf eine andere Instanz zu zeigen.
@@ -907,7 +907,7 @@ Konfiguriere die Verbindung entweder mit einer vollständigen Verbindungszeichen
   Vorrang vor den `ARTEX_PG_*`-Variablen, und du bist für die Prozentkodierung aller URL-Sonderzeichen
   in Benutzername oder Passwort verantwortlich.
 - **`ARTEX_PG_*`-Teile** (empfohlen, wenn Passwörter `/`, `?`, `%`, `@`, `:` oder Leerzeichen enthalten –
-  ARTEX prozent-kodiert Benutzer und Passwort und entfernt `ARTEX_PG_PASSWORD` beim Start aus der Umgebung):
+  Martex prozent-kodiert Benutzer und Passwort und entfernt `ARTEX_PG_PASSWORD` beim Start aus der Umgebung):
   - `ARTEX_PG_HOST` – PostgreSQL-Host
   - `ARTEX_PG_PORT` – PostgreSQL-Port (Standard `5432`)
   - `ARTEX_PG_USER` – Datenbankbenutzer
@@ -917,7 +917,7 @@ Konfiguriere die Verbindung entweder mit einer vollständigen Verbindungszeichen
 
 #### Compose ohne den gebündelten `postgres`-Dienst
 
-Um ARTEX mit Docker Compose gegen einen externen PostgreSQL-Server zu betreiben, entferne den Dienst `postgres`,
+Um Martex mit Docker Compose gegen einen externen PostgreSQL-Server zu betreiben, entferne den Dienst `postgres`,
 den `depends_on`-Block und das Volume `pgdata` aus `docker-compose.yml` und richte `artex` auf deine Datenbank aus:
 
 ```yaml
@@ -1006,17 +1006,17 @@ server {
 Proxy kommt jede Anfrage von der Adresse des Proxys, daher teilen sich ohne weitere Einrichtung alle Nutzer ein
 Budget, und ein Angreifer, der 10 Logins scheitern lässt, blockiert alle, auch Admins, für bis zu 15 Minuten.
 Behalte die `X-Forwarded-For`-Zeile und setze `ARTEX_TRUSTED_PROXIES` (kommagetrennte CIDRs, standardmäßig leer)
-auf die Adresse, von der ARTEX die Proxy-Verbindung eingehen sieht:
+auf die Adresse, von der Martex die Proxy-Verbindung eingehen sieht:
 
-- **nginx und ARTEX beide auf dem Host** (Binary, `./start.sh`): Der Peer ist `127.0.0.1`; starte ARTEX
+- **nginx und Martex beide auf dem Host** (Binary, `./start.sh`): Der Peer ist `127.0.0.1`; starte Martex
   mit `ARTEX_TRUSTED_PROXIES=127.0.0.1/32`.
-- **nginx auf dem Host, ARTEX in Docker** (`docker-compose.yml`): Die Verbindung erreicht den
+- **nginx auf dem Host, Martex in Docker** (`docker-compose.yml`): Die Verbindung erreicht den
   Container vom Docker-Bridge-Gateway (einer `172.x`-Adresse), nicht von `127.0.0.1`. Finde es mit
   `docker network inspect artex_default --format '{{(index .IPAM.Config 0).Gateway}}'` (das Netzwerk
   heißt `<project directory>_default`), trage `ARTEX_TRUSTED_PROXIES=<gateway>/32` in `.env` ein und führe dann
   `docker compose up -d` aus.
 
-Für einen Peer in dieser Liste liest ARTEX `X-Forwarded-For` von rechts und nimmt die erste Adresse,
+Für einen Peer in dieser Liste liest Martex `X-Forwarded-For` von rechts und nimmt die erste Adresse,
 die kein vertrauenswürdiger Proxy ist; bei jedem anderen Peer wird der Header ignoriert. Vertraue nur Proxys, die du selbst betreibst:
 Ein vertrauenswürdiger Peer kann jede Client-Adresse behaupten.
 
@@ -1058,7 +1058,7 @@ erwartet und sollten bei der Fehlersuche aktiviert bleiben.
 - **Output zeigt `[]`.** Das ist der aufgezeichnete Ergebnis-Body. Prüfe die Erfolgs- oder Fehler-
   Anzeige der Zeile und ihre Eingabe getrennt, bevor du Schlüsse darüber ziehst, was gelaufen ist.
 
-Bei einem wiederkehrenden Problem teile die ARTEX-Version oder den Commit, das Modell und die Version sowie einen bereinigten
+Bei einem wiederkehrenden Problem teile die Martex-Version oder den Commit, das Modell und die Version sowie einen bereinigten
 Ausschnitt der betroffenen Eingabe und des Ergebnisses. Entferne Zugangsdaten, Zieldaten und andere sensible
 Inhalte, bevor du sie teilst.
 
@@ -1100,7 +1100,7 @@ Capture-Proxy-Rewrite-Regeln) werden
 in der Datenbank mit dem Schlüssel in `keys/secret.key` verschlüsselt (beim ersten Start erzeugt, Modus 0600,
 neben `jwt.key`). **Ein Datenbank-Backup ohne diesen Schlüssel kann diese Geheimnisse nicht wiederherstellen**: Sichere
 `keys/` getrennt vom Dump. Bereitstellungen ohne persistente Festplatte setzen
-`ARTEX_SECRET_KEY` (32 Bytes, Base64 oder Hex, z. B. `openssl rand -base64 32`). ARTEX verweigert den Start,
+`ARTEX_SECRET_KEY` (32 Bytes, Base64 oder Hex, z. B. `openssl rand -base64 32`). Martex verweigert den Start,
 wenn die Datenbank verschlüsselte Geheimnisse enthält und kein Schlüssel verfügbar ist.
 
 Beispiel für einen täglichen Cron-Job (03:20, Crontab des Bedieners):
@@ -1113,7 +1113,7 @@ Beispiel für einen täglichen Cron-Job (03:20, Crontab des Bedieners):
 
 > Ein Upgrade tauscht das Programm aus und berührt nie die Daten: Das Postgres-Volume `pgdata`, `./data`
 > (Traffic-Index, Aufgabendateien, Transkripte), `./keys` (`jwt.key`, `secret.key`) und `./skills` bleiben
-> erhalten. **Kein manueller Datenbankschritt ist nötig**: Bei jedem Start wendet ARTEX seine eingebettete
+> erhalten. **Kein manueller Datenbankschritt ist nötig**: Bei jedem Start wendet Martex seine eingebettete
 > `schema.sql`-Basis an und dann die [ausstehenden Migrationen](docs/ARCHITECTURE.md#database-migrations) in Abhängigkeitsreihenfolge, jede
 > in ihrer eigenen Transaktion. Das Neustarten der neuen Binary ist das Upgrade. Sichere `./data`, `keys/` und
 > die Datenbank vor dem Upgrade.
@@ -1129,11 +1129,11 @@ Beispiel für einen täglichen Cron-Job (03:20, Crontab des Bedieners):
 > Volume entfernst (`docker volume rm <project>_skills`, prüfe den Volume-Namen des Projekts mit `docker compose ... config --volumes` / `docker volume ls`), damit der nächste Start die eingebauten Skills aus dem neuen
 > Image neu einspielt (alternativ ein Host-Verzeichnis mit eigenen Skills bind-mounten).
 
-**Update-Banner (Opt-in, standardmäßig aus)**: Starte ARTEX mit `ARTEX_UPDATE_CHECK=1`, um die öffentliche
+**Update-Banner (Opt-in, standardmäßig aus)**: Starte Martex mit `ARTEX_UPDATE_CHECK=1`, um die öffentliche
 GitHub-Releases-API nach dem neuesten Tag zu fragen, höchstens einmal pro 24 Stunden (im Speicher gecacht; eine
 fehlgeschlagene Prüfung wird in diesem Fenster nicht wiederholt). Ist das Release neuer, zeigt die Web-UI einen
 ausblendbaren Streifen mit Link zu Releases. Die Anfrage sendet nur `User-Agent: artex-update-check`.
-Nicht gesetzt stellt ARTEX keine Update-Anfrage und zeigt kein Banner.
+Nicht gesetzt stellt Martex keine Update-Anfrage und zeigt kein Banner.
 
 #### Upgrade von einem Clone, der vor dem 23.10.2026 erstellt wurde
 
@@ -1224,7 +1224,7 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 
 ## Architektur
 
-ARTEX ist ein **LLM-Multi-Agent-gesteuertes autonomes Penetrationstestsystem**: ein monolithisches Go-
+Martex ist ein **LLM-Multi-Agent-gesteuertes autonomes Penetrationstestsystem**: ein monolithisches Go-
 Backend (mit eingebetteter Next.js-UI) + PostgreSQL. Agenten-Fähigkeiten kommen aus dem
 [`norma`](https://github.com/Autumn-27/norma)-SDK (`agentcore` / `tool` / `permission` / `harness` /
 `memory` / `transcript`). Im Kern stehen die **duale Graph-Architektur** sowie zwei Autonomie-
@@ -1301,7 +1301,7 @@ Betriebliche Sicherheitseigenschaften:
 - **Geheimnisse im Ruhezustand**: LLM-Schlüssel/Proxys/Gateway-Header, MCP-Umgebung, Aufgaben-Zugangsdaten, Benachrichtigungskonfiguration,
   das Chat-Bot-Token,
   Suchschlüssel, Proxys, Ausführungsspezifikationen benutzerdefinierter Tools, Capture-Proxy-Rewrite-Regeln und Verkehrs-
-  beleg-Snapshots werden mit AES-256-GCM und `keys/secret.key` (oder `ARTEX_SECRET_KEY`) verschlüsselt. ARTEX verweigert den Start,
+  beleg-Snapshots werden mit AES-256-GCM und `keys/secret.key` (oder `ARTEX_SECRET_KEY`) verschlüsselt. Martex verweigert den Start,
   wenn verschlüsselte Daten existieren und kein nutzbarer Schlüssel verfügbar ist.
 - **Erstinanspruchnahme**: `/setup` erfordert ein einmaliges Token, das beim Start ausgegeben wird; die UI bindet standardmäßig an
   `127.0.0.1`.
@@ -1315,7 +1315,7 @@ Betriebliche Sicherheitseigenschaften:
 
 ## Über dieses Projekt
 
-Dieses Repository ist die aktiv gepflegte Community-Fortsetzung von ARTEX, ursprünglich von [Autumn-27](https://github.com/Autumn-27). Es weicht mit eigenen Funktionen und Fixes vom Original ab, dokumentiert in [CHANGELOG.md](CHANGELOG.md), unter derselben AGPL-3.0-Lizenz. Das ursprüngliche Repository ist nicht mehr öffentlich, daher zeigt der Link auf das Profil des Autors.
+Dieses Repository ist die aktiv gepflegte Community-Fortsetzung von Martex, ursprünglich von [Autumn-27](https://github.com/Autumn-27). Es weicht mit eigenen Funktionen und Fixes vom Original ab, dokumentiert in [CHANGELOG.md](CHANGELOG.md), unter derselben AGPL-3.0-Lizenz. Das ursprüngliche Repository ist nicht mehr öffentlich, daher zeigt der Link auf das Profil des Autors.
 
 ---
 
@@ -1341,7 +1341,7 @@ für diese Nutzer verfügbar machen**.
 > **Wichtig**: Die Open-Source-Lizenz beschränkt nicht, wie die Software verwendet wird. Die Nutzungs-
 > beschränkungen und der Haftungsausschluss unten sind zusätzliche Bedingungen der Maintainer.
 
-**ARTEX ist ein Offensive-Security-Tool. Verwende es nur gegen Systeme, die dir gehören oder die du
+**Martex ist ein Offensive-Security-Tool. Verwende es nur gegen Systeme, die dir gehören oder die du
 ausdrücklich testen darfst (dein eigenes Labor, die Assets deiner Organisation oder Ziele eines Bug-Bounty-/
 Vulnerability-Disclosure-Programms innerhalb seines veröffentlichten Scopes und seiner Rules of Engagement).
 Jede Nutzung ohne Autorisierung verstößt gegen diese Bedingungen.**
@@ -1381,7 +1381,7 @@ Nutzen dieses Projekts bedeutet, dass du alle oben genannten Bedingungen gelesen
 > **Breaking Change:** `ARTEX_SANDBOX` ist standardmäßig `required`. Agentenbefehle
 > (`Bash`, Shell, benutzerdefinierte Befehls-/Skript-Tools) laufen in wegwerfbaren `artex-worker`-Containern
 > pro Aufgabe über `artex-runner` statt im Panel-Container.
-> Ist `artex-runner` nicht verfügbar, verweigert ARTEX den Start von Aufgaben und pausiert
+> Ist `artex-runner` nicht verfügbar, verweigert Martex den Start von Aufgaben und pausiert
 > laufende Aufgaben ohne lokalen Fallback. Um explizit für die lokale
 > Entwicklung abzuweichen, setze `ARTEX_SANDBOX=off` (protokolliert ein auffälliges Startbanner und schreibt
 > `sandbox=off` in das Ereignisprotokoll jeder Aufgabe).

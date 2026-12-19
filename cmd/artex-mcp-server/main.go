@@ -1,7 +1,7 @@
-// Command artex-mcp-server exposes a running ARTEX instance over the Model
+// Command artex-mcp-server exposes a running Martex instance over the Model
 // Context Protocol (MCP) JSON-RPC 2.0 stdio transport so external MCP clients
 // and IDEs can inspect tasks, coverage, findings, and reports or launch tasks
-// and finding retests through ARTEX's authenticated HTTP API.
+// and finding retests through Martex's authenticated HTTP API.
 package main
 
 import (
@@ -110,7 +110,7 @@ func (c *apiClient) doComplete(ctx context.Context, method, path string, body an
 		return "", err
 	}
 	if truncated {
-		return "", fmt.Errorf("ARTEX API response exceeded %d KiB limit and was truncated", maxHTTPBodyBytes>>10)
+		return "", fmt.Errorf("Martex API response exceeded %d KiB limit and was truncated", maxHTTPBodyBytes>>10)
 	}
 	return out, nil
 }
@@ -235,7 +235,7 @@ func newMCPServer(client *apiClient) *mcpServer {
 			},
 			{
 				Name:        "artex_list_tasks",
-				Description: "List ARTEX penetration testing tasks and the active task ID, optionally filtered to a single company_id.",
+				Description: "List Martex penetration testing tasks and the active task ID, optionally filtered to a single company_id.",
 				InputSchema: obj(map[string]any{"company_id": str("optional numeric company ID filter")}),
 				Annotations: ro,
 			},

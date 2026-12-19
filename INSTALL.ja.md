@@ -1,10 +1,10 @@
-# ARTEX のインストール
+# Martex のインストール
 
 [English](INSTALL.md) · [Bahasa Indonesia](INSTALL.id.md) · [Deutsch](INSTALL.de.md) · [日本語](INSTALL.ja.md) · [Русский](INSTALL.ru.md) · [简体中文](INSTALL.zh-CN.md)
 
 > このドキュメントは [INSTALL.md](INSTALL.md) の日本語訳です。内容に相違がある場合は英語版が公式の参照元となります。
 
-ARTEX はセルフホスト型です。サポートされているセットアップは Docker Compose で、ARTEX と PostgreSQL をまとめて起動します。探索には LLM API キーが必要ですが、コンソールはキーなしでも起動し、後で UI から追加できます。
+Martex はセルフホスト型です。サポートされているセットアップは Docker Compose で、Martex と PostgreSQL をまとめて起動します。探索には LLM API キーが必要ですが、コンソールはキーなしでも起動し、後で UI から追加できます。
 
 | 方法 | 必要なもの | 使用するケース |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 
 ### 別のマシンからのアクセス
 
-コンソールはデフォルトで `127.0.0.1` にバインドされます。WSL で ARTEX を実行しているときに Windows からアクセスする場合や、リモートサーバー・別のホストからアクセスする場合は、ループバックバインドを維持したまま SSH トンネルを使用してください：
+コンソールはデフォルトで `127.0.0.1` にバインドされます。WSL で Martex を実行しているときに Windows からアクセスする場合や、リモートサーバー・別のホストからアクセスする場合は、ループバックバインドを維持したまま SSH トンネルを使用してください：
 
 ```bash
 ssh -L 8787:127.0.0.1:8787 user@server
@@ -128,7 +128,7 @@ docker compose up -d artex
 
 1. `docker compose ps` で `postgres` と `artex` が再起動中ではなく running になっていることを確認してください。
 2. `docker compose port artex 8787` でポートマッピングが表示されることを確認してください。何も表示されない場合は、誤った Compose ファイルを起動したか、オーバーライドによってポートが削除されています。
-3. Docker ホスト上で `curl -sS http://127.0.0.1:8787/api/health` を実行してください。`{"ok":true}` が返る場合、ARTEX は起動しており、問題はネットワークまたはブラウザにあります。
+3. Docker ホスト上で `curl -sS http://127.0.0.1:8787/api/health` を実行してください。`{"ok":true}` が返る場合、Martex は起動しており、問題はネットワークまたはブラウザにあります。
 4. 起動ログを確認してください：`docker compose logs --tail=120 artex`。セットアップトークンは共有しないでください。
 5. ブラウザが Docker ホスト上にない場合は、[別のマシンからのアクセス](#別のマシンからのアクセス) を参照してください。
 
@@ -138,7 +138,7 @@ docker compose up -d artex
 
 ### SELinux が `./data`、`./keys`、`./skills` へのアクセスを拒否する
 
-SELinux が enforcing の Fedora、RHEL、Rocky、または Alma では、バインドマウントにラベルが必要です。オプトインのオーバーレイを重ねると、ARTEX コンテナのみがキーを読み取れるように `./data` と `./keys` にプライベートラベル `:Z` が、サンドボックスワーカーも読み取る `./skills` に共有ラベル `:z` が適用されます：
+SELinux が enforcing の Fedora、RHEL、Rocky、または Alma では、バインドマウントにラベルが必要です。オプトインのオーバーレイを重ねると、Martex コンテナのみがキーを読み取れるように `./data` と `./keys` にプライベートラベル `:Z` が、サンドボックスワーカーも読み取る `./skills` に共有ラベル `:z` が適用されます：
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.selinux.yml up -d
@@ -165,7 +165,7 @@ buildx プラグインをインストールしてください：
 
 Docker 外で起動されたバイナリ（`./install.sh` オプション 2、`./start.sh`、`./artex`）は、エージェントプロセスを非特権エグゼキューター（uid 10001）として実行します。その分離が検証できない場合、起動はフェイルクローズ（fail-closed）になります：
 
-- `the server is not root` または `the privilege drop is off`：`sudo ./start.sh` のように root として ARTEX を起動してください。
+- `the server is not root` または `the privilege drop is off`：`sudo ./start.sh` のように root として Martex を起動してください。
 - `the probe did not run through the Bash shim: exit status 126 ... Permission denied`：キーディレクトリが `artex` バイナリのあるディレクトリになっており、サーバーがそれを 0700 にするため、エグゼキューターがバイナリを実行できません。このチェックアウトからのビルドは、デフォルトでバイナリの隣の `keys/` を使用します。古いビルドの場合は、既存の `jwt.key` と `secret.key` を `keys/` に移動した後（`secret.key` がないと保存されたシークレットを復号できません）、バイナリのディレクトリを一度 `chmod 755` して、`ARTEX_JWT_KEY_DIR="$PWD/keys"` を指定して起動してください。
 
 ### `fork/exec /usr/bin/bash: no such file or directory`
@@ -178,7 +178,7 @@ file /usr/bin/bash
 ldd /usr/bin/bash
 ```
 
-bash がない場合はインストールしてください（Debian/Ubuntu では `apt-get install -y bash`、Alpine では `apk add bash`）。`/bin/bash` のみが存在する場合は、root で `ln -s /bin/bash /usr/bin/bash` を実行して期待されるパスを作成するか、bash を含む公式 Docker イメージを使用してください。修正後に ARTEX を再起動してください。
+bash がない場合はインストールしてください（Debian/Ubuntu では `apt-get install -y bash`、Alpine では `apk add bash`）。`/bin/bash` のみが存在する場合は、root で `ln -s /bin/bash /usr/bin/bash` を実行して期待されるパスを作成するか、bash を含む公式 Docker イメージを使用してください。修正後に Martex を再起動してください。
 
 ### 右上に `dev` と表示される
 
