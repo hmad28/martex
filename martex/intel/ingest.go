@@ -33,14 +33,12 @@ func (ig *Ingester) IngestOne(ctx context.Context, id string) (created bool, mod
 	if err != nil {
 		return false, "", err
 	}
-	recID, _, err := ig.Store.UpsertRecord(ig.SourceID, rec.ID, "advisory", rec.Aliases)
-	if err != nil {
-		return false, "", err
-	}
-	// AddRevision mirrors the revision state onto the record, so a withdrawal
-	// (content changes, new revision) also flips the record status.
-	_, _, created, err = ig.Store.AddRevision(
-		recID, ig.SourceID, rec.ContentHash(), rec.State(),
+	// One transaction: the record and its revision land together or not at all.
+	// The revision state (withdrawn when OSV withdraws the advisory) is mirrored
+	// onto the record, so a withdrawal also flips the record status.
+	_, _, created, err = ig.Store.IngestRecordRevision(
+		ig.SourceID, rec.ID, "advisory", rec.Aliases,
+		rec.ContentHash(), rec.State(),
 		parseOSVTime(rec.Published), parseOSVTime(rec.Modified),
 		ig.Client.VulnURL(rec.ID), rec.Canonical)
 	if err != nil {
@@ -76,10 +74,12 @@ func (ig *Ingester) Sync(ctx context.Context, ids []string) (SyncResult, error) 
 		}
 	}
 
-	// Never overwrite a good checkpoint with empty on a run that advanced
-	// nothing (e.g. every fetch failed): keep the source's last cursor.
+	// Advance the resume checkpoint only on a clean run. On any failure keep the
+	// source's previous cursor, so the failed advisory is retried next run and
+	// never skipped past (re-ingesting the successes is a cheap no-op via
+	// content-hash dedup).
 	cursor := res.Cursor
-	if cursor == "" {
+	if !res.advancesCursor() {
 		if src, err := ig.Store.GetSource(ig.SourceID); err == nil {
 			cursor = src.SyncCursor
 		}
@@ -88,6 +88,12 @@ func (ig *Ingester) Sync(ctx context.Context, ids []string) (SyncResult, error) 
 		return res, err
 	}
 	return res, nil
+}
+
+// advancesCursor reports whether this run may move the checkpoint forward: only
+// when nothing failed and some advisory carried a timestamp to advance to.
+func (r SyncResult) advancesCursor() bool {
+	return r.Failed == 0 && r.Cursor != ""
 }
 
 // syncOutcome classifies a run: all ids ingested is "ok", nothing ingested is

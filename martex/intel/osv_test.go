@@ -103,6 +103,26 @@ func TestParseOSVTime(t *testing.T) {
 	}
 }
 
+func TestAdvancesCursor(t *testing.T) {
+	cases := []struct {
+		created, unchanged, failed int
+		cursor                     string
+		want                       bool
+	}{
+		{3, 0, 0, "2024-01-01T00:00:00Z", true}, // clean run with a timestamp
+		{3, 0, 0, "", false},                    // clean but nothing to advance to
+		{1, 0, 2, "2024-02-01T00:00:00Z", false}, // had failures: hold the cursor
+		{0, 0, 1, "", false},
+	}
+	for _, c := range cases {
+		r := SyncResult{Created: c.created, Unchanged: c.unchanged, Failed: c.failed, Cursor: c.cursor}
+		if got := r.advancesCursor(); got != c.want {
+			t.Errorf("advancesCursor(created=%d unchanged=%d failed=%d cursor=%q)=%v want %v",
+				c.created, c.unchanged, c.failed, c.cursor, got, c.want)
+		}
+	}
+}
+
 func TestSyncOutcome(t *testing.T) {
 	cases := []struct {
 		created, unchanged, failed int

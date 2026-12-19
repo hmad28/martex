@@ -253,6 +253,73 @@ func TestIntelFindByAlias(t *testing.T) {
 	}
 }
 
+func TestIntelIngestRecordRevisionAtomic(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	defer d.Close()
+	is := d.Intelligence()
+
+	srcID, _, err := is.UpsertSource("osv", "OSV (ingest)", "", "authoritative")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanupIntelSource(d, srcID)
+
+	pub := time.Date(2024, 5, 6, 7, 8, 9, 0, time.UTC)
+	recID, rev, created, err := is.IngestRecordRevision(srcID, "OSV-2024-5555", "advisory",
+		[]string{"CVE-2024-5555"}, "hash-1", "active", &pub, &pub, "https://osv.dev/OSV-2024-5555",
+		json.RawMessage(`{"title":"v1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created || rev != 1 {
+		t.Fatalf("first ingest: created=%v rev=%d, want true/1", created, rev)
+	}
+	// Record and its first revision both landed in one transaction.
+	rec, err := is.GetRecord("OSV-2024-5555")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.ID != recID || rec.LatestRevision != 1 || rec.Status != "active" || !hasAlias(rec.Aliases, "CVE-2024-5555") {
+		t.Errorf("record not fully landed: %+v", rec)
+	}
+	latest, err := is.GetLatestRevision(recID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.ContentHash != "hash-1" {
+		t.Errorf("first revision missing: %+v", latest)
+	}
+
+	// Same content writes no revision, but a new alias still unions in.
+	_, rev2, created2, err := is.IngestRecordRevision(srcID, "OSV-2024-5555", "advisory",
+		[]string{"GHSA-xxxx"}, "hash-1", "active", &pub, &pub, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created2 || rev2 != 1 {
+		t.Fatalf("unchanged content wrote a revision: created=%v rev=%d", created2, rev2)
+	}
+	if rec, _ = is.GetRecord("OSV-2024-5555"); !hasAlias(rec.Aliases, "GHSA-xxxx") {
+		t.Errorf("alias not unioned on unchanged content: %v", rec.Aliases)
+	}
+
+	// Withdrawn content advances the revision and flips the record status.
+	_, rev3, created3, err := is.IngestRecordRevision(srcID, "OSV-2024-5555", "advisory", nil,
+		"hash-2", "withdrawn", &pub, &pub, "", json.RawMessage(`{"title":"v2"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created3 || rev3 != 2 {
+		t.Fatalf("withdrawn ingest: created=%v rev=%d, want true/2", created3, rev3)
+	}
+	if rec, _ = is.GetRecord("OSV-2024-5555"); rec.Status != "withdrawn" || rec.LatestRevision != 2 {
+		t.Errorf("withdrawal not applied: status=%s latest=%d", rec.Status, rec.LatestRevision)
+	}
+}
+
 func hasAlias(aliases []string, want string) bool {
 	for _, a := range aliases {
 		if a == want {

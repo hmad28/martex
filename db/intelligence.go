@@ -160,11 +160,22 @@ FROM intelligence_sources WHERE id = $1`, id).Scan(
 	return &src, nil
 }
 
+// querier runs statements on either the connection pool or a transaction, so
+// the record/revision SQL can execute standalone or inside a shared tx.
+type querier interface {
+	QueryRow(string, ...any) *sql.Row
+	Exec(string, ...any) (sql.Result, error)
+}
+
 // UpsertRecord inserts a record or returns the existing one with the same
 // normalized stable id, reporting created=false on a repeat. aliases is merged
 // (union) on repeat so a later source can add a cross-ecosystem identifier
 // without dropping ones already known.
 func (s *IntelStore) UpsertRecord(sourceID int64, stableID, category string, aliases []string) (id int64, created bool, err error) {
+	return upsertRecordQ(s.db, sourceID, stableID, category, aliases)
+}
+
+func upsertRecordQ(q querier, sourceID int64, stableID, category string, aliases []string) (id int64, created bool, err error) {
 	if category == "" {
 		category = "advisory"
 	}
@@ -178,7 +189,7 @@ func (s *IntelStore) UpsertRecord(sourceID int64, stableID, category string, ali
 	rkey := normalizeIntelKey(stableID)
 	// On conflict, union the alias arrays and dedupe with a JSONB aggregate so
 	// repeated syncs accumulate identifiers instead of overwriting them.
-	err = s.db.QueryRow(`
+	err = q.QueryRow(`
 INSERT INTO intelligence_records(source_id, stable_id, rkey, category, aliases)
 VALUES ($1, $2, $3, $4, $5::jsonb)
 ON CONFLICT (rkey) DO UPDATE SET
@@ -192,52 +203,81 @@ RETURNING id, (xmax = 0)`, sourceID, stableID, rkey, category, string(aliasJSON)
 	return
 }
 
-// AddRevision appends a content snapshot for a record. It is idempotent on
-// content: if a revision with the same content_hash already exists for the
-// record, no new row is written and created=false (the existing revision number
-// is returned). Otherwise it writes the next revision number, bumps the
-// record's latest_revision and mirrors the revision state onto the record's
-// status. Runs in one transaction so the counter and the record stay in step.
-//
-// shortcut: revision = MAX+1 computed in-transaction; a concurrent writer for
-// the same record would hit UNIQUE(record_id, revision) and fail. Fine for the
-// single sequential fetcher per source; revisit if sources ever write a record
-// concurrently.
+// AddRevision appends a content snapshot for a record in its own transaction
+// (see addRevisionQ for the content-dedup and counter logic).
 func (s *IntelStore) AddRevision(recordID, sourceID int64, contentHash, state string, published, modified *time.Time, sourceURL string, metadata json.RawMessage) (revID int64, revision int, created bool, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, 0, false, err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
+	revID, revision, created, err = addRevisionQ(tx, recordID, sourceID, contentHash, state, published, modified, sourceURL, metadata)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	return revID, revision, created, tx.Commit()
+}
+
+// IngestRecordRevision upserts a record and appends a content revision in ONE
+// transaction: an advisory either fully lands (record + its revision) or not at
+// all, so a failure or crash mid-write never leaves a record without a revision.
+// This is the staged-write path the feed ingesters use.
+func (s *IntelStore) IngestRecordRevision(sourceID int64, stableID, category string, aliases []string, contentHash, state string, published, modified *time.Time, sourceURL string, metadata json.RawMessage) (recordID int64, revision int, created bool, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, 0, false, err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
+	recordID, _, err = upsertRecordQ(tx, sourceID, stableID, category, aliases)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	_, revision, created, err = addRevisionQ(tx, recordID, sourceID, contentHash, state, published, modified, sourceURL, metadata)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	return recordID, revision, created, tx.Commit()
+}
+
+// addRevisionQ runs the content-dedup, append and record-bump on q (a tx or the
+// pool). It opens no transaction itself: the caller owns the tx boundary, so a
+// record upsert and its revision can commit together. It is idempotent on
+// content — a matching content_hash returns the existing revision and writes
+// nothing — otherwise it writes the next revision, bumps latest_revision and
+// mirrors the revision state onto the record's status.
+//
+// shortcut: revision = MAX+1 computed in-line; a concurrent writer for the same
+// record would hit UNIQUE(record_id, revision) and fail. Fine for the single
+// sequential fetcher per source; revisit if sources ever write a record
+// concurrently.
+func addRevisionQ(q querier, recordID, sourceID int64, contentHash, state string, published, modified *time.Time, sourceURL string, metadata json.RawMessage) (revID int64, revision int, created bool, err error) {
 	if state == "" {
 		state = "active"
 	}
 	if len(metadata) == 0 {
 		metadata = json.RawMessage("{}")
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return 0, 0, false, err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
-
 	// Unchanged content: return the existing revision, write nothing.
-	err = tx.QueryRow(`SELECT id, revision FROM intelligence_revisions WHERE record_id = $1 AND content_hash = $2`,
+	err = q.QueryRow(`SELECT id, revision FROM intelligence_revisions WHERE record_id = $1 AND content_hash = $2`,
 		recordID, contentHash).Scan(&revID, &revision)
 	if err == nil {
-		return revID, revision, false, tx.Commit()
+		return revID, revision, false, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, false, err
 	}
-
-	if err = tx.QueryRow(`SELECT COALESCE(MAX(revision), 0) + 1 FROM intelligence_revisions WHERE record_id = $1`,
+	if err = q.QueryRow(`SELECT COALESCE(MAX(revision), 0) + 1 FROM intelligence_revisions WHERE record_id = $1`,
 		recordID).Scan(&revision); err != nil {
 		return 0, 0, false, err
 	}
-	if err = tx.QueryRow(`
+	if err = q.QueryRow(`
 INSERT INTO intelligence_revisions(record_id, source_id, revision, content_hash, state, published_at, modified_at, source_url, metadata)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
 RETURNING id`, recordID, sourceID, revision, contentHash, state,
 		utcPtr(published), utcPtr(modified), sourceURL, string(metadata)).Scan(&revID); err != nil {
 		return 0, 0, false, err
 	}
-	res, err := tx.Exec(`UPDATE intelligence_records SET latest_revision = $2, status = $3, updated_at = now() WHERE id = $1`,
+	res, err := q.Exec(`UPDATE intelligence_records SET latest_revision = $2, status = $3, updated_at = now() WHERE id = $1`,
 		recordID, revision, state)
 	if err != nil {
 		return 0, 0, false, err
@@ -245,7 +285,7 @@ RETURNING id`, recordID, sourceID, revision, contentHash, state,
 	if n, _ := res.RowsAffected(); n == 0 {
 		return 0, 0, false, ErrIntelRecordNotFound
 	}
-	return revID, revision, true, tx.Commit()
+	return revID, revision, true, nil
 }
 
 // MarkWithdrawn flags a record (and its latest revision) as withdrawn by the
