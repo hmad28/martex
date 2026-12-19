@@ -24,6 +24,14 @@ type ProviderConnection = {
 
 type Draft = { status: string; reference: string; workloads: string; budget: string };
 
+type CLIStatus = {
+  provider: string;
+  binary: string;
+  label: string;
+  found: boolean;
+  path?: string;
+};
+
 const STATUSES = ["disconnected", "connected", "error", "unknown"];
 
 function eligibilityVariant(e: string): "secondary" | "destructive" | "outline" {
@@ -34,6 +42,7 @@ function eligibilityVariant(e: string): "secondary" | "destructive" | "outline" 
 
 export default function ConnectPage() {
   const [providers, setProviders] = React.useState<ProviderConnection[] | null>(null);
+  const [clis, setClis] = React.useState<CLIStatus[]>([]);
   const [drafts, setDrafts] = React.useState<Record<string, Draft>>({});
   const [error, setError] = React.useState("");
   const [savingProvider, setSavingProvider] = React.useState("");
@@ -57,6 +66,12 @@ export default function ConnectPage() {
       }
       setDrafts(d);
       setError("");
+
+      const cr = await apiFetch("/connect/cli");
+      if (cr.ok) {
+        const cd = (await cr.json()) as { clis: CLIStatus[] };
+        setClis(cd.clis ?? []);
+      }
     } catch (e) {
       setError((e as Error).message || t("Failed to load"));
     }
@@ -200,6 +215,30 @@ export default function ConnectPage() {
         </p>
         {msg && <p className="mt-1 text-sm text-muted-foreground">{msg}</p>}
       </div>
+
+      {clis.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("Local provider CLIs")}</CardTitle>
+            <CardDescription>
+              {t(
+                "Official native clients detected on this machine. MARTEX only checks they are installed — it never reads their stored login.",
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {clis.map((c) => (
+              <div key={c.binary} className="flex items-center gap-2 text-sm">
+                <Badge variant={c.found ? "secondary" : "outline"}>{c.found ? t("detected") : t("not found")}</Badge>
+                <span className="font-medium">{c.label}</span>
+                <code className="text-muted-foreground text-xs">{c.binary}</code>
+                {c.path && <span className="truncate text-muted-foreground text-xs">{c.path}</span>}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {body}
     </div>
   );
