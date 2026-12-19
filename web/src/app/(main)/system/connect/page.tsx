@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import { apiFetch } from "@/lib/api-fetch";
 
@@ -31,6 +32,7 @@ type CLIStatus = {
   label: string;
   found: boolean;
   authenticated: boolean;
+  runnable: boolean;
   path?: string;
 };
 
@@ -60,6 +62,9 @@ export default function ConnectPage() {
   const [providers, setProviders] = React.useState<ProviderConnection[] | null>(null);
   const [clis, setClis] = React.useState<CLIStatus[]>([]);
   const [activeProfile, setActiveProfile] = React.useState<ActiveProfile | null>(null);
+  const [runPrompt, setRunPrompt] = React.useState<Record<string, string>>({});
+  const [runOutput, setRunOutput] = React.useState<Record<string, string>>({});
+  const [runningProvider, setRunningProvider] = React.useState("");
   const [drafts, setDrafts] = React.useState<Record<string, Draft>>({});
   const [error, setError] = React.useState("");
   const [savingProvider, setSavingProvider] = React.useState("");
@@ -106,6 +111,27 @@ export default function ConnectPage() {
 
   function setDraft(provider: string, patch: Partial<Draft>) {
     setDrafts((d) => ({ ...d, [provider]: { ...d[provider], ...patch } }));
+  }
+
+  async function runCli(provider: string) {
+    const prompt = (runPrompt[provider] ?? "").trim();
+    if (!prompt) return;
+    setRunningProvider(provider);
+    setRunOutput((o) => ({ ...o, [provider]: "" }));
+    try {
+      const r = await apiFetch(`/connect/cli/${provider}/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      const data = (await r.json()) as { output?: string; error?: string };
+      const text = data.error ? `${data.error}\n\n${data.output ?? ""}`.trim() : (data.output ?? "");
+      setRunOutput((o) => ({ ...o, [provider]: text || t("(no output)") }));
+    } catch (e) {
+      setRunOutput((o) => ({ ...o, [provider]: (e as Error).message }));
+    } finally {
+      setRunningProvider("");
+    }
   }
 
   async function save(provider: string) {
@@ -270,17 +296,47 @@ export default function ConnectPage() {
             <CardTitle>{t("Local provider CLIs")}</CardTitle>
             <CardDescription>
               {t(
-                "Official native clients on this machine. MARTEX checks each one's own sign-in status and never reads its stored login. Not yet used as an inference backend — that is coming; today the active backend is always the API profile above.",
+                "Official native clients on this machine. MARTEX spawns each one reusing its own local session and never reads its stored login. Run a one-shot prompt on your own subscription below. This is not the agents' automatic backend — those still use the active API profile above.",
               )}
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-2">
+          <CardContent className="flex flex-col gap-4">
             {clis.map((c) => (
-              <div key={c.binary} className="flex items-center gap-2 text-sm">
-                {cliBadge(c)}
-                <span className="font-medium">{c.label}</span>
-                <code className="text-muted-foreground text-xs">{c.binary}</code>
-                {c.path && <span className="truncate text-muted-foreground text-xs">{c.path}</span>}
+              <div key={c.binary} className="flex flex-col gap-2">
+                <div className="flex items-center gap-2 text-sm">
+                  {cliBadge(c)}
+                  <span className="font-medium">{c.label}</span>
+                  <code className="text-muted-foreground text-xs">{c.binary}</code>
+                  {c.path && <span className="truncate text-muted-foreground text-xs">{c.path}</span>}
+                </div>
+                {c.found && !c.authenticated && (
+                  <p className="text-muted-foreground text-xs">
+                    {t("Run")} <code className="text-xs">{c.binary} login</code> {t("in a terminal to connect.")}
+                  </p>
+                )}
+                {c.found && c.authenticated && c.runnable && (
+                  <div className="flex flex-col gap-1.5">
+                    <Textarea
+                      value={runPrompt[c.provider] ?? ""}
+                      onChange={(e) => setRunPrompt((p) => ({ ...p, [c.provider]: e.target.value }))}
+                      placeholder={t("Ask your {label} subscription…", { label: c.label })}
+                      rows={2}
+                    />
+                    <div className="flex items-center gap-2">
+                      <Button size="sm" disabled={runningProvider !== ""} onClick={() => void runCli(c.provider)}>
+                        {runningProvider === c.provider ? t("Running…") : t("Run on my subscription")}
+                      </Button>
+                      <span className="text-muted-foreground text-xs">
+                        {t("Uses your own quota. One-shot, contained to a temp folder.")}
+                      </span>
+                    </div>
+                    {runOutput[c.provider] && (
+                      <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">
+                        {runOutput[c.provider]}
+                      </pre>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </CardContent>

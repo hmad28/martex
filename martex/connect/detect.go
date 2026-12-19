@@ -43,6 +43,7 @@ type Status struct {
 	Label         string `json:"label"`
 	Found         bool   `json:"found"`
 	Authenticated bool   `json:"authenticated"`
+	Runnable      bool   `json:"runnable"` // has a headless one-shot run mode
 	Path          string `json:"path,omitempty"`
 }
 
@@ -51,7 +52,7 @@ type Status struct {
 func Detect(look func(string) (string, error)) []Status {
 	out := make([]Status, 0, len(Tools))
 	for _, t := range Tools {
-		s := Status{Provider: t.Provider, Binary: t.Binary, Label: t.Label}
+		s := Status{Provider: t.Provider, Binary: t.Binary, Label: t.Label, Runnable: len(t.RunPrefix) > 0}
 		if p, err := look(t.Binary); err == nil && p != "" {
 			s.Found = true
 			s.Path = p
