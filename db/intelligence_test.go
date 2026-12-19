@@ -202,6 +202,57 @@ func TestIntelWithdrawAndSupersede(t *testing.T) {
 	}
 }
 
+func TestIntelFindByAlias(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	defer d.Close()
+	is := d.Intelligence()
+
+	srcID, _, err := is.UpsertSource("osv", "OSV (alias)", "", "authoritative")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanupIntelSource(d, srcID)
+
+	// recA is the CVE itself, listing a GHSA alias; recB is a GHSA that lists the
+	// same CVE. One identifier must resolve to both, without merging them.
+	if _, _, err := is.UpsertRecord(srcID, "CVE-2024-7777", "advisory", []string{"GHSA-aaaa-bbbb-cccc"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := is.UpsertRecord(srcID, "GHSA-dddd-eeee-ffff", "advisory", []string{"CVE-2024-7777"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The CVE resolves to recA (own id) and recB (alias), case-insensitively.
+	got, err := is.FindByAlias("cve-2024-7777")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("FindByAlias(CVE) = %d records, want 2", len(got))
+	}
+
+	// A GHSA alias (upper-cased in the query) resolves to the record listing it.
+	got, err = is.FindByAlias("GHSA-AAAA-BBBB-CCCC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].StableID != "CVE-2024-7777" {
+		t.Fatalf("FindByAlias(GHSA alias) = %+v, want the CVE record", got)
+	}
+
+	// Unknown identifier resolves to nothing.
+	got, err = is.FindByAlias("CVE-0000-0000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("FindByAlias(unknown) = %d, want 0", len(got))
+	}
+}
+
 func hasAlias(aliases []string, want string) bool {
 	for _, a := range aliases {
 		if a == want {

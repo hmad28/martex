@@ -274,29 +274,74 @@ WHERE rkey = $1`, normalizeIntelKey(stableID), status, by)
 	return nil
 }
 
-// GetRecord returns a record by its stable id.
-func (s *IntelStore) GetRecord(stableID string) (*IntelRecord, error) {
+const intelRecordCols = `id, source_id, stable_id, rkey, category, aliases, latest_revision, status, superseded_by, created_at, updated_at`
+
+// scanIntelRecord reads one record row (in intelRecordCols order). It works for
+// both *sql.Row and *sql.Rows, so GetRecord and FindByAlias share one decode.
+func scanIntelRecord(sc interface{ Scan(...any) error }) (IntelRecord, error) {
 	var r IntelRecord
 	var aliasJSON []byte
 	var superseded sql.NullString
-	err := s.db.QueryRow(`
-SELECT id, source_id, stable_id, rkey, category, aliases, latest_revision, status, superseded_by, created_at, updated_at
-FROM intelligence_records WHERE rkey = $1`, normalizeIntelKey(stableID)).Scan(
-		&r.ID, &r.SourceID, &r.StableID, &r.RKey, &r.Category, &aliasJSON,
-		&r.LatestRevision, &r.Status, &superseded, &r.CreatedAt, &r.UpdatedAt)
+	if err := sc.Scan(&r.ID, &r.SourceID, &r.StableID, &r.RKey, &r.Category, &aliasJSON,
+		&r.LatestRevision, &r.Status, &superseded, &r.CreatedAt, &r.UpdatedAt); err != nil {
+		return r, err
+	}
+	if err := json.Unmarshal(aliasJSON, &r.Aliases); err != nil {
+		return r, err
+	}
+	if superseded.Valid {
+		r.SupersededBy = &superseded.String
+	}
+	return r, nil
+}
+
+// GetRecord returns a record by its stable id.
+func (s *IntelStore) GetRecord(stableID string) (*IntelRecord, error) {
+	r, err := scanIntelRecord(s.db.QueryRow(
+		`SELECT `+intelRecordCols+` FROM intelligence_records WHERE rkey = $1`,
+		normalizeIntelKey(stableID)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrIntelRecordNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(aliasJSON, &r.Aliases); err != nil {
+	return &r, nil
+}
+
+// FindByAlias resolves any identifier — a record's own stable id or a
+// cross-ecosystem alias it carries (CVE/GHSA/OSV/…) — to every record that
+// carries it, case-insensitively. Records are kept per-advisory, not merged, so
+// one alias can resolve to several records (e.g. two GHSAs that both list one
+// CVE); all matches are returned, lowest id first. Empty on no match.
+//
+// shortcut: alias membership scans each row's JSONB array (case-insensitive) so
+// no GIN index applies. Fine for a modest catalog; add a normalized alias index
+// if alias lookups get hot.
+func (s *IntelStore) FindByAlias(identifier string) ([]IntelRecord, error) {
+	key := normalizeIntelKey(identifier)
+	if key == "" {
+		return nil, nil
+	}
+	rows, err := s.db.Query(`
+SELECT `+intelRecordCols+`
+FROM intelligence_records
+WHERE rkey = $1
+   OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(aliases) a WHERE lower(a) = $1)
+ORDER BY id`, key)
+	if err != nil {
 		return nil, err
 	}
-	if superseded.Valid {
-		r.SupersededBy = &superseded.String
+	defer rows.Close()
+	var out []IntelRecord
+	for rows.Next() {
+		r, err := scanIntelRecord(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
 	}
-	return &r, nil
+	return out, rows.Err()
 }
 
 // GetLatestRevision returns the highest-numbered revision of a record, or
