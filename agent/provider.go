@@ -72,6 +72,9 @@ type Config struct {
 	// losing live progress / live token counts during the run. Mapped to
 	// agentcore.Options.NonStreaming = !Stream.
 	Stream bool
+	// RequestTimeout overrides both LLM stall timers. Zero inherits the
+	// separate server defaults. A negative value disables both timers.
+	RequestTimeout time.Duration
 	// MaxTokens is the per-reply output cap (tokens). 0 = don't send the field and let
 	// the server default decide (historical behavior). Unlike ContextWindowK, which is
 	// the model's total capacity used only locally to size compaction thresholds and
@@ -172,13 +175,13 @@ const DefaultOllamaBaseURL = "http://127.0.0.1:11434/v1"
 const ollamaPlaceholderKey = "ollama"
 
 // normalizeOllamaBaseURL maps whatever the operator typed onto the /v1 root the
-// OpenAI-compatible provider expects: it strips a pasted "/chat/completions"
-// suffix, an empty value becomes the local default, and a missing "/v1" is
-// appended so the natural "http://host:11434" also works. Shared by the saved
-// profile path (ConfigFrom) and the environment path (FromEnv): both used to
-// differ, and only the profile path normalized.
+// OpenAI-compatible provider expects: it trims trailing slashes, strips a pasted
+// "/chat/completions" suffix, an empty value becomes the local default, and a
+// missing "/v1" is appended so the natural "http://host:11434" also works.
+// Shared by the saved profile path (ConfigFrom) and the environment path
+// (FromEnv): both used to differ, and only the profile path normalized.
 func normalizeOllamaBaseURL(raw string) string {
-	b := strings.TrimRight(strings.TrimSuffix(strings.TrimSpace(raw), "/chat/completions"), "/")
+	b := strings.TrimRight(strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(raw), "/ "), "/chat/completions"), "/")
 	if b == "" {
 		return DefaultOllamaBaseURL
 	}
@@ -278,7 +281,13 @@ func FromEnv() (Config, bool) {
 		c.Format = llm.FormatOpenAI
 		c.APIKey = oaiKey
 		if c.Model == "" {
-			c.Model = "gpt-4o"
+			if openAIUsesOfficialEndpoint(c.BaseURL) {
+				c.Model = DefaultOpenAIModel
+			} else {
+				// Custom gateways keep the old fallback: they may not serve
+				// the OpenAI replacement model.
+				c.Model = "gpt-4o"
+			}
 		}
 	case "openai-responses":
 		c.Format = llm.FormatOpenAIResponses
@@ -310,6 +319,7 @@ func FromEnv() (Config, bool) {
 			c.Model = "claude-opus-4-8"
 		}
 	}
+	ApplyOpenAIDefaults(&c)
 	// Ollama runs without a key: only the cloud formats gate on one.
 	if c.APIKey == "" && c.NeedsAPIKey() {
 		return Config{}, false
@@ -335,7 +345,11 @@ func ConfigFrom(provider, model, baseURL, apiKey, proxy string) Config {
 		// provider appends "/chat/completions"; tolerate a full endpoint URL.
 		c.BaseURL = strings.TrimRight(strings.TrimSuffix(c.BaseURL, "/chat/completions"), "/")
 		if c.Model == "" {
-			c.Model = "gpt-4o"
+			if openAIUsesOfficialEndpoint(c.BaseURL) {
+				c.Model = DefaultOpenAIModel
+			} else {
+				c.Model = "gpt-4o"
+			}
 		}
 	case "openai-responses":
 		c.Format = llm.FormatOpenAIResponses
@@ -370,6 +384,7 @@ func ConfigFrom(provider, model, baseURL, apiKey, proxy string) Config {
 			c.Model = "claude-opus-4-8"
 		}
 	}
+	ApplyOpenAIDefaults(&c)
 	return c
 }
 
@@ -430,14 +445,9 @@ func (c Config) NewProvider() (llm.Provider, error) {
 	if c.Options != (llmpolicy.Options{}) {
 		sessionHeader = "" // Affinity owns the header only after explicit opt-in.
 	}
-	client, err := quotaAwareHTTPClient(c.Proxy, sessionHeader, c.UserAgent)
+	client, err := c.quotaAwareHTTPClient(sessionHeader)
 	if err != nil {
 		return nil, err
-	}
-	if c.HTTPTransport != nil {
-		qt := client.Transport.(quotaAwareTransport)
-		qt.base = newLLMTimeoutTransport(c.HTTPTransport, LLMResponseHeaderTimeout(), LLMStreamIdleTimeout())
-		client.Transport = qt
 	}
 	if c.RedirectPolicy != nil {
 		client.CheckRedirect = c.RedirectPolicy.CheckRedirect
@@ -476,10 +486,14 @@ func (c Config) NewProvider() (llm.Provider, error) {
 		client.Transport = qt
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
+	openAIReasoningNone := c.Format == llm.FormatOpenAI && strings.EqualFold(strings.TrimSpace(c.ReasoningEffort), DefaultOpenAIReasoningEffort)
 	if wireFormat == llm.FormatOpenAI {
 		// Keep the compatibility layer outside quotaAwareTransport so the LLM
 		// recorder still captures the provider's raw response body.
 		client.Transport = openAIContentCompatTransport{base: client.Transport}
+		if openAIReasoningNone {
+			client.Transport = openAIReasoningEffortNoneTransport{base: client.Transport}
+		}
 	}
 	extraBody, err := ParseExtraBody(c.ExtraBody)
 	if err != nil {
@@ -503,6 +517,11 @@ func (c Config) NewProvider() (llm.Provider, error) {
 	// effort, both, or neither.
 	lc.ThinkingType = c.ThinkingType
 	lc.ReasoningEffort = c.ReasoningEffort
+	if openAIReasoningNone {
+		// Sent by openAIReasoningEffortNoneTransport instead; passing "none" to
+		// Norma would enable its thinking-mode message rewriting.
+		lc.ReasoningEffort = ""
+	}
 	// Field-name selection for the output cap (empty = use max_tokens). The cap's
 	// VALUE is not here: it travels per round with agentcore.Options.MaxTokens; the
 	// provider only decides which key to put it under.
@@ -534,6 +553,12 @@ func (c Config) NewProvider() (llm.Provider, error) {
 // quota-exhaustion signals; see llmpolicy.IsQuotaExhaustedMessage.
 func IsQuotaExhaustedMessage(message string) bool {
 	return llmpolicy.IsQuotaExhaustedMessage(message)
+}
+
+// IsQuotaExhaustedResponse classifies an HTTP response using its real HTTP
+// status code alongside the body; see llmpolicy.IsQuotaExhaustedResponse.
+func IsQuotaExhaustedResponse(statusCode int, message string) bool {
+	return llmpolicy.IsQuotaExhaustedResponse(statusCode, message)
 }
 
 // ParseExtraBody accepts only additional request fields, not fields that ARTEX
@@ -669,7 +694,7 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if readErr != nil {
 		return resp, nil
 	}
-	if IsQuotaExhaustedMessage(string(body)) {
+	if IsQuotaExhaustedResponse(resp.StatusCode, string(body)) {
 		resp.StatusCode = http.StatusPaymentRequired
 		resp.Status = "402 Payment Required"
 	}
@@ -695,10 +720,25 @@ func requestBodySnapshot(req *http.Request) string {
 	return string(b)
 }
 
-func quotaAwareHTTPClient(proxy, sessionHeaderKey, userAgent string) (*http.Client, error) {
+// ResponseTimeouts returns the header and idle limits for this profile.
+// The server also uses the header limit on its own guarded transport.
+// Precedence: the profile's RequestTimeout, then ARTEX_LLM_REQUEST_TIMEOUT
+// (one bound for both), then the separate header and idle settings.
+func (c Config) ResponseTimeouts() (header, idle time.Duration) {
+	if c.RequestTimeout == 0 {
+		if timeout := LLMRequestTimeout(); timeout > 0 {
+			return timeout, timeout
+		}
+		return LLMResponseHeaderTimeout(), LLMStreamIdleTimeout()
+	}
+	timeout := max(c.RequestTimeout, 0)
+	return timeout, timeout
+}
+
+func (c Config) quotaAwareHTTPClient(sessionHeaderKey string) (*http.Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	ApplyLLMTransportTimeouts(transport)
-	proxy = strings.TrimSpace(proxy)
+	proxy := strings.TrimSpace(c.Proxy)
 	if proxy == "" {
 		transport.Proxy = nil // empty = direct; no fallback to the HTTP_PROXY/HTTPS_PROXY env vars
 	} else {
@@ -721,8 +761,17 @@ func quotaAwareHTTPClient(proxy, sessionHeaderKey, userAgent string) (*http.Clie
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	}
-	base := newLLMTimeoutTransport(transport, LLMResponseHeaderTimeout(), LLMStreamIdleTimeout())
-	return &http.Client{Transport: quotaAwareTransport{base: base, sessionHeaderKey: strings.TrimSpace(sessionHeaderKey), userAgent: strings.TrimSpace(userAgent)}}, nil
+	header, idle := c.ResponseTimeouts()
+	base := c.HTTPTransport
+	if base == nil {
+		transport.ResponseHeaderTimeout = header
+		base = transport
+	}
+	return &http.Client{Transport: quotaAwareTransport{
+		base:             newLLMTimeoutTransport(base, header, idle),
+		sessionHeaderKey: strings.TrimSpace(sessionHeaderKey),
+		userAgent:        strings.TrimSpace(c.UserAgent),
+	}}, nil
 }
 
 // MaxUserAgentLen bounds a custom User-Agent value. Generous for real UA strings

@@ -56,17 +56,25 @@ func (f *fakePromptReseedStore) ResetPromptToDefault(agentID int64, tmpl string)
 }
 
 func TestReseedPromptDefaultRefreshesChangedPromptsOnce(t *testing.T) {
+	t.Parallel()
 	seeds := agent.BuiltinPromptSeeds()
 	for _, tc := range []struct {
 		key  string
 		flag string
 		v    string
 	}{
-		{"planner", plannerPromptReseedFlag, "_v5"},
-		{"worker", workerPromptReseedFlag, "_v8"},
+		{"planner", plannerPromptReseedFlag, "_v8"},
+		{"worker", workerPromptReseedFlag, "_v9"},
 	} {
 		if !strings.HasSuffix(tc.flag, tc.v) {
 			t.Fatalf("%s flag %q was not bumped to %s", tc.key, tc.flag, tc.v)
+		}
+		if tc.key == "planner" {
+			if !strings.Contains(seeds[tc.key], "verified_scope") ||
+				!strings.Contains(seeds[tc.key], "endpoint_state_digests") ||
+				!strings.Contains(seeds[tc.key], "UNCOVERED_FRONTIER_GATE") {
+				t.Fatalf("planner builtin seed missing verified_scope/endpoint_state_digests/UNCOVERED_FRONTIER_GATE rules")
+			}
 		}
 		store := &fakePromptReseedStore{
 			settings: map[string]string{},
@@ -90,6 +98,7 @@ func TestReseedPromptDefaultRefreshesChangedPromptsOnce(t *testing.T) {
 }
 
 func TestReseedPromptDefaultSkipsFreshEqualOrMissingAndSetsFlag(t *testing.T) {
+	t.Parallel()
 	store := &fakePromptReseedStore{
 		settings: map[string]string{},
 		agent:    &db.Agent{ID: 3, Key: "worker"},

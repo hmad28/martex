@@ -8,6 +8,7 @@ import "testing"
 // 127.0.0.1). The real destination, a proxy, and routing headers such as Host
 // stay targets.
 func TestExtractTargetsSkipsNonRoutingHeaderValues(t *testing.T) {
+	t.Parallel()
 	api := Target{TargetDomain, "api.example.com", 443}
 	loop := Target{TargetIP, "127.0.0.1", 0}
 
@@ -44,6 +45,21 @@ func TestExtractTargetsSkipsNonRoutingHeaderValues(t *testing.T) {
 		{
 			"header and body values both skipped",
 			`curl -H 'X-Forwarded-For: 127.0.0.1' -d 'next=https://callback.example.com/' https://api.example.com/`,
+			[]Target{api},
+		},
+		{
+			"curl max-redirs and origin",
+			`curl -s --max-redirs 0 -H 'Origin: https://origin.example.com' https://api.example.com/`,
+			[]Target{api},
+		},
+		{
+			"curl output control flags and forwarded for",
+			`curl --no-progress-meter --fail-with-body -H 'X-Forwarded-For: 127.0.0.1' https://api.example.com/`,
+			[]Target{api},
+		},
+		{
+			"curl remote time and long get",
+			`curl -R --get -H 'Referer: https://referer.example.com/' https://api.example.com/`,
 			[]Target{api},
 		},
 		{

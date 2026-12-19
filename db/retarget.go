@@ -2,11 +2,13 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -135,6 +137,10 @@ func (d *DB) RetargetTask(ctx context.Context, taskID int64, oldHost, newBaseURL
 	if err := tx.QueryRowContext(ctx, `SELECT exploration_id, goal FROM tasks WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, taskID).Scan(&expID, &curGoal); err != nil {
 		return nil, err
 	}
+	// Retargeting deletes task_scope rows: order it after Turbo decisions.
+	if err := lockTaskScopeDecisions(ctx, tx, taskID); err != nil {
+		return nil, err
+	}
 
 	newGoal := retargetGoal(curGoal, oldH, newH, newBaseURL)
 	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET goal=$1 WHERE id=$2`, newGoal, taskID); err != nil {
@@ -180,6 +186,10 @@ func (d *DB) RetargetTask(ctx context.Context, taskID int64, oldHost, newBaseURL
 			}
 		}
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 	for _, gu := range goalUpds {
 		if _, err := tx.ExecContext(ctx, `UPDATE exploration_nodes SET payload=$1 WHERE id=$2`, gu.payload, gu.id); err != nil {
@@ -209,18 +219,33 @@ func (d *DB) RetargetTask(ctx context.Context, taskID int64, oldHost, newBaseURL
 			cUpds = append(cUpds, cUpd{id: id, text: updated})
 		}
 	}
+	if err := cRows.Err(); err != nil {
+		cRows.Close()
+		return nil, err
+	}
 	cRows.Close()
+	constraintWriteStarted := false
+	defer func() {
+		if constraintWriteStarted {
+			d.constraints.finishWrite(expID, false, nil)
+		}
+	}()
+	if len(cUpds) > 0 {
+		d.constraints.beginWrite(expID)
+		constraintWriteStarted = true
+	}
 	for _, cu := range cUpds {
-		if _, err := tx.ExecContext(ctx, `UPDATE task_constraints SET text=$1 WHERE id=$2`, cu.text, cu.id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE task_constraints SET text=$1, updated_at=clock_timestamp() WHERE id=$2`, cu.text, cu.id); err != nil {
 			return nil, err
 		}
 		res.ConstraintsUpdated++
 	}
 
-	// Replace task_scope entries matching oldH with newH. A host scope row keeps
-	// its host in the domain column (value is only for icp/keyword rows), and the
-	// coverage queries match on domain.
-	delRes, err := tx.ExecContext(ctx, `DELETE FROM task_scope WHERE task_id=$1 AND kind IN ('root_domain','subdomain') AND LOWER(domain)=$2`, taskID, oldH)
+	// Replace hostname scope for oldH with newH. exact_host is part of that
+	// hostname scope: leaving it would keep the old name allowed after the
+	// sandbox reloads. Address rows are not hostname scope and may have been
+	// approved on their own, so they stay.
+	delRes, err := tx.ExecContext(ctx, `DELETE FROM task_scope WHERE task_id=$1 AND kind IN ('root_domain','subdomain','exact_host') AND LOWER(domain)=$2`, taskID, oldH)
 	if err != nil {
 		return nil, err
 	}
@@ -228,16 +253,81 @@ func (d *DB) RetargetTask(ctx context.Context, taskID int64, oldHost, newBaseURL
 		res.ScopesUpdated += int(n)
 	}
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO task_scope(task_id, kind, domain, source, reason, expanded, approved_by_operator)
-VALUES ($1, 'subdomain', $2, 'manual', 'retargeted to new instance', FALSE, TRUE)
-ON CONFLICT (task_id, kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(company_id,0), COALESCE(value,''))
+INSERT INTO task_scope(task_id, kind, domain, port, source, reason, expanded, approved_by_operator)
+VALUES ($1, 'subdomain', $2, 0, 'manual', 'retargeted to new instance', FALSE, TRUE)
+ON CONFLICT (task_id, kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(company_id,0), COALESCE(value,''), port)
 DO UPDATE SET approved_by_operator = TRUE, source = 'manual', expanded = FALSE`, taskID, newH); err != nil {
 		return nil, err
 	}
 	res.ScopesUpdated++
 
-	if err := tx.Commit(); err != nil {
+	// An approval left open for the old host survives the scope delete. A later
+	// allow would pin that host again and, with the egress flag, write its
+	// scope back. Close those requests in this transaction so the approval
+	// cannot restore the retired host.
+	if err := closeRetiredTargetRequests(tx, taskID, oldH); err != nil {
 		return nil, err
 	}
+
+	if err := tx.Commit(); err != nil {
+		if constraintWriteStarted {
+			constraintWriteStarted = false
+			d.constraints.finishWrite(expID, true, err)
+		}
+		return nil, err
+	}
+	if constraintWriteStarted {
+		// Stamp updated_at after commit so constraint visibility is ordered
+		// strictly after the commit point rather than transaction start or
+		// pre-commit write time.
+		stampCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), constraintStampTimeout)
+		var stampErr error
+		for _, cu := range cUpds {
+			if _, err := d.ExecContext(stampCtx, `UPDATE task_constraints SET updated_at=GREATEST(updated_at, clock_timestamp()) WHERE id=$1 AND exploration_id=$2`, cu.id, expID); err != nil && stampErr == nil {
+				stampErr = err
+			}
+		}
+		cancel()
+		constraintWriteStarted = false
+		d.constraints.finishWrite(expID, true, stampErr)
+	}
 	return res, nil
+}
+
+// closeRetiredTargetRequests system-denies pending target approvals whose host
+// is the one this retarget retires. A request for another host stays open.
+func closeRetiredTargetRequests(tx *sql.Tx, taskID int64, oldHost string) error {
+	rows, err := tx.Query(`SELECT id FROM intercept_pending
+WHERE COALESCE(task_id,'')=$1 AND status='pending' AND target_key IS NOT NULL
+  AND (
+    lower(COALESCE(audit->'targets'->0->>'host','')) = $2
+    OR lower(regexp_replace(COALESCE(target_key,''), ':[0-9]+$', '')) = $2
+  )
+ORDER BY id FOR UPDATE`, strconv.FormatInt(taskID, 10), oldHost)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	const reason = "the task was retargeted away from this host; the request was closed"
+	for _, id := range ids {
+		if err := systemDenyTargetRequest(tx, id, reason); err != nil {
+			return err
+		}
+	}
+	return nil
 }
