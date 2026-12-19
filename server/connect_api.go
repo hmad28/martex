@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/martex/connect"
 	"github.com/Autumn-27/artex/server/perm"
 )
 
@@ -19,6 +20,7 @@ import (
 func (s *Server) registerConnect(mux *apiMux) {
 	s.handle(mux, "GET /api/connect/providers", perm.Authenticated, s.listProviderConnections)
 	s.handle(mux, "PUT /api/connect/providers/{provider}", perm.Authenticated, s.updateProviderConnection)
+	s.handle(mux, "GET /api/connect/cli", perm.Authenticated, s.detectConnectCLIs)
 }
 
 // providerSeed is one provider's fixed official-integration policy, seeded so
@@ -47,6 +49,13 @@ func (s *Server) seedProviderConnections() {
 			log.Printf("[connect] seed %s: %v", p.provider, err)
 		}
 	}
+}
+
+// detectConnectCLIs reports which official provider CLIs are installed locally
+// (read-only; runs no CLI, reads no credential). This is the native-client
+// detection behind the Connect UI's "local CLI" status.
+func (s *Server) detectConnectCLIs(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{"clis": connect.DetectPATH()})
 }
 
 func (s *Server) listProviderConnections(w http.ResponseWriter, r *http.Request) {
