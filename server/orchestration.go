@@ -647,6 +647,7 @@ func (s *Server) seedOrchestrationTools() {
 	s.seedTaskScopeDescription()       // add_task_scope: "coverage scope, not enforced" replaces the authorization-boundary text
 	s.seedListLLMProfilesDescription() // list_llm_profiles: report the global engine default even when saved profiles are empty
 	s.seedIntelSources()               // register the built-in OSV feed (idempotent, no network)
+	s.seedProviderConnections()        // register BYOS provider policies (idempotent, no network, no secrets)
 	// Note: pentest's default tool bindings need no migration — BuiltinToolSeeds already seeds
 	// list_assets/insert_assets/report_finding/list_findings/list_companies together with
 	// pentest at fresh initialization (no old DBs exist in this project, so no migration).
