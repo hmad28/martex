@@ -1,11 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/martex/connect"
@@ -21,6 +26,7 @@ func (s *Server) registerConnect(mux *apiMux) {
 	s.handle(mux, "GET /api/connect/providers", perm.Authenticated, s.listProviderConnections)
 	s.handle(mux, "PUT /api/connect/providers/{provider}", perm.Authenticated, s.updateProviderConnection)
 	s.handle(mux, "GET /api/connect/cli", perm.Authenticated, s.detectConnectCLIs)
+	s.handle(mux, "POST /api/connect/cli/{provider}/run", perm.Authenticated, s.runConnectCLI)
 }
 
 // providerSeed is one provider's fixed official-integration policy, seeded so
@@ -57,6 +63,53 @@ func (s *Server) seedProviderConnections() {
 // carry account identifiers. This backs the Connect UI's native-client status.
 func (s *Server) detectConnectCLIs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"clis": connect.DetectAndProbePATH(r.Context())})
+}
+
+// connectRunTimeout bounds a single headless CLI run.
+const connectRunTimeout = 3 * time.Minute
+
+// runConnectCLI delegates one prompt to a signed-in provider CLI in headless
+// mode (the OpenBot-style wrapper): it spawns the official client, which reuses
+// its own local session and runs in a throwaway scratch dir. The prompt is the
+// authenticated user's own input, passed as an argument (no shell); it must not
+// carry untrusted feed content, which could prompt-inject the CLI. Spending the
+// user's subscription quota is the point and is user-triggered.
+func (s *Server) runConnectCLI(w http.ResponseWriter, r *http.Request) {
+	tool, ok := connect.ToolByProvider(r.PathValue("provider"))
+	if !ok || len(tool.RunPrefix) == 0 {
+		writeErr(w, 400, "provider has no local CLI runner")
+		return
+	}
+	path, err := exec.LookPath(tool.Binary)
+	if err != nil {
+		writeErr(w, 409, "CLI not installed")
+		return
+	}
+	var body struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeErr(w, 400, "invalid body")
+		return
+	}
+	if strings.TrimSpace(body.Prompt) == "" {
+		writeErr(w, 400, "prompt is required")
+		return
+	}
+	dir, err := os.MkdirTemp("", "martex-cli-run-")
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	defer os.RemoveAll(dir)
+	ctx, cancel := context.WithTimeout(r.Context(), connectRunTimeout)
+	defer cancel()
+	text, err := connect.Run(ctx, tool, path, dir, body.Prompt)
+	if err != nil {
+		writeJSON(w, 502, map[string]any{"output": text, "error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"output": text})
 }
 
 func (s *Server) listProviderConnections(w http.ResponseWriter, r *http.Request) {
