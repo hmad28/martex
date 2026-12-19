@@ -80,10 +80,13 @@ func ProfileByName(name string) (p Profile, ok bool) {
 // ProfileFromEnv returns the profile ARTEX_NOISE_PROFILE names; unset, "off" or
 // unknown is off.
 func ProfileFromEnv() Profile {
-	name := strings.TrimSpace(os.Getenv("ARTEX_NOISE_PROFILE"))
+	name := strings.TrimSpace(os.Getenv("MARTEX_NOISE_PROFILE"))
+	if name == "" {
+		name = strings.TrimSpace(os.Getenv("ARTEX_NOISE_PROFILE"))
+	}
 	p, ok := ProfileByName(name)
 	if !ok && name != "" {
-		slog.Warn("[egress] unknown noise profile, using off", "ARTEX_NOISE_PROFILE", name)
+		slog.Warn("[egress] unknown noise profile, using off", "MARTEX_NOISE_PROFILE", name)
 	}
 	return p
 }

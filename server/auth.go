@@ -188,8 +188,8 @@ func samePath(a, b string) bool {
 // jwtIssuer and jwtAudience go into every new session token. Tokens issued
 // before they were added carry neither claim and are still accepted.
 const (
-	jwtIssuer   = "artex"
-	jwtAudience = "artex-api"
+	jwtIssuer   = "martex"
+	jwtAudience = "martex-api"
 )
 
 // sessionClaims carries the password version the token was signed under.
@@ -352,7 +352,7 @@ func legacyTokenOK(c *sessionClaims) bool {
 
 // artexUsername is the break-glass account that migration 0029 seeds: the
 // first-time setup sets its password, and /api/auth/status reports on it.
-const artexUsername = "ARTEX"
+const artexUsername = "Martex"
 
 // sessionStore is the part of *db.DB that backs session tokens. A field on
 // Server so tests can run login without PostgreSQL.

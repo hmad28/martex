@@ -121,12 +121,12 @@ func (s *Server) exportTrafficHAR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="artex-traffic.har"`)
-	w.Header().Set("X-ARTEX-HAR-Truncated", strconv.FormatBool(meta.Truncated))
-	w.Header().Set("X-ARTEX-HAR-Exported", strconv.Itoa(meta.Exported))
-	w.Header().Set("X-ARTEX-HAR-Matched", strconv.Itoa(meta.TotalMatched))
+	w.Header().Set("Content-Disposition", `attachment; filename="martex-traffic.har"`)
+	w.Header().Set("X-Martex-HAR-Truncated", strconv.FormatBool(meta.Truncated))
+	w.Header().Set("X-Martex-HAR-Exported", strconv.Itoa(meta.Exported))
+	w.Header().Set("X-Martex-HAR-Matched", strconv.Itoa(meta.TotalMatched))
 	if meta.Truncated {
-		w.Header().Set("X-ARTEX-HAR-Truncated-Reason", meta.TruncatedReason)
+		w.Header().Set("X-Martex-HAR-Truncated-Reason", meta.TruncatedReason)
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(payload)

@@ -31,7 +31,11 @@ const (
 
 // TamperHooksEnabledFromEnv reports whether ARTEX_TAMPER_HOOKS_ENABLED is truthy.
 func TamperHooksEnabledFromEnv() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(TamperHooksEnabledEnv))) {
+	raw := strings.TrimSpace(os.Getenv("MARTEX_TAMPER_HOOKS_ENABLED"))
+	if raw == "" {
+		raw = strings.TrimSpace(os.Getenv(TamperHooksEnabledEnv))
+	}
+	switch strings.ToLower(raw) {
 	case "1", "true", "yes", "on":
 		return true
 	default:
