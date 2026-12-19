@@ -80,6 +80,7 @@ export default function IntelPage() {
   const [queryInput, setQueryInput] = React.useState("");
   const [query, setQuery] = React.useState(""); // applied on submit, not per keystroke
   const [category, setCategory] = React.useState("");
+  const [pendingOnly, setPendingOnly] = React.useState(false);
   const [offset, setOffset] = React.useState(0);
   const [recErr, setRecErr] = React.useState("");
 
@@ -87,6 +88,7 @@ export default function IntelPage() {
     const params = new URLSearchParams({ limit: String(RECORD_PAGE_SIZE), offset: String(offset) });
     if (category) params.set("category", category);
     if (query.trim()) params.set("q", query.trim());
+    if (pendingOnly) params.set("review", "pending");
     try {
       const r = await apiFetch(`/intel/records?${params.toString()}`);
       if (!r.ok) throw new Error(`${r.status}`);
@@ -96,7 +98,7 @@ export default function IntelPage() {
     } catch (e) {
       setRecErr((e as Error).message || t("Failed to load"));
     }
-  }, [category, offset, query]);
+  }, [category, offset, pendingOnly, query]);
 
   React.useEffect(() => {
     void loadRecords();
@@ -359,6 +361,17 @@ export default function IntelPage() {
                 </option>
               ))}
             </select>
+            <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={pendingOnly}
+                onChange={(e) => {
+                  setOffset(0);
+                  setPendingOnly(e.target.checked);
+                }}
+              />
+              {t("Pending review only")}
+            </label>
           </div>
 
           {recordsBody}

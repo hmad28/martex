@@ -400,7 +400,7 @@ func TestIntelListRecords(t *testing.T) {
 	}
 
 	// No filter: all three, each with its source kind and latest metadata.
-	all, err := is.ListRecords("", "", 0, 0)
+	all, err := is.ListRecords("", "", false, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +412,7 @@ func TestIntelListRecords(t *testing.T) {
 	}
 
 	// Category filter isolates the write-up.
-	wu, err := is.ListRecords("writeup", "", 0, 0)
+	wu, err := is.ListRecords("writeup", "", false, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,15 +420,35 @@ func TestIntelListRecords(t *testing.T) {
 		t.Fatalf("ListRecords(writeup) = %+v, want the write-up", wu)
 	}
 
+	// pendingOnly returns records with no reviewed_at; after reviewing the
+	// write-up it drops out of the pending list.
+	pending, err := is.ListRecords("", "", true, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 3 {
+		t.Fatalf("ListRecords(pending) = %d, want 3 (none reviewed yet)", len(pending))
+	}
+	if err := is.SetReviewed(wu[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = is.ListRecords("", "", true, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 2 {
+		t.Fatalf("ListRecords(pending) after review = %d, want 2", len(pending))
+	}
+
 	// Query matches a substring of a stable id and of an alias, case-insensitively.
-	byKey, err := is.ListRecords("", "list-2", 0, 0)
+	byKey, err := is.ListRecords("", "list-2", false, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(byKey) != 1 || byKey[0].StableID != "OSV-LIST-2" {
 		t.Fatalf("ListRecords(q=list-2) = %+v", byKey)
 	}
-	byAlias, err := is.ListRecords("", "cve-2024-9001", 0, 0)
+	byAlias, err := is.ListRecords("", "cve-2024-9001", false, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,11 +457,11 @@ func TestIntelListRecords(t *testing.T) {
 	}
 
 	// Pagination: limit 2 then offset 2 covers all three without overlap.
-	page1, err := is.ListRecords("", "", 2, 0)
+	page1, err := is.ListRecords("", "", false, 2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	page2, err := is.ListRecords("", "", 2, 2)
+	page2, err := is.ListRecords("", "", false, 2, 2)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -425,7 +425,7 @@ type IntelRecordSummary struct {
 // limit is clamped to [1,200] (default 50); offset is floored at 0. Each row
 // carries its source kind and latest-revision metadata via a single join, so
 // the caller renders titles without a query per record.
-func (s *IntelStore) ListRecords(category, query string, limit, offset int) ([]IntelRecordSummary, error) {
+func (s *IntelStore) ListRecords(category, query string, pendingOnly bool, limit, offset int) ([]IntelRecordSummary, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
@@ -437,6 +437,9 @@ func (s *IntelStore) ListRecords(category, query string, limit, offset int) ([]I
 	if category != "" {
 		args = append(args, category)
 		conds = append(conds, fmt.Sprintf("r.category = $%d", len(args)))
+	}
+	if pendingOnly {
+		conds = append(conds, "r.reviewed_at IS NULL")
 	}
 	// rkey is stored normalized (lowercased), so a lowercased pattern matches it
 	// directly; aliases keep original case and are lowered per-element.
