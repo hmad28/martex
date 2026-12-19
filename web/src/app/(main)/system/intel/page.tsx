@@ -39,10 +39,31 @@ type WriteupResult = {
   vuln_class: string;
 };
 
+type IntelRecord = {
+  id: number;
+  stable_id: string;
+  category: string;
+  aliases: string[] | null;
+  status: string;
+  updated_at: string;
+  source_kind: string;
+  source_url: string;
+  metadata?: { title?: string; summary?: string; vuln_class?: string } | null;
+};
+
+const RECORD_PAGE_SIZE = 50;
+const CATEGORIES = ["", "advisory", "writeup", "exploited", "weakness", "concept"];
+
 function statusVariant(status: string): "secondary" | "destructive" | "outline" {
   if (status === "ok") return "secondary";
   if (status === "failed") return "destructive";
   return "outline"; // "partial" or never synced
+}
+
+// recordTitle picks the best human label from a record's untrusted metadata,
+// whose shape varies by source (OSV advisory vs write-up), falling back to id.
+function recordTitle(rec: IntelRecord): string {
+  return rec.metadata?.title ?? rec.metadata?.summary ?? rec.stable_id;
 }
 
 export default function IntelPage() {
@@ -54,6 +75,31 @@ export default function IntelPage() {
   const [wuURL, setWuURL] = React.useState("");
   const [wuSubmitting, setWuSubmitting] = React.useState(false);
   const [wuMsg, setWuMsg] = React.useState("");
+  const [records, setRecords] = React.useState<IntelRecord[]>([]);
+  const [queryInput, setQueryInput] = React.useState("");
+  const [query, setQuery] = React.useState(""); // applied on submit, not per keystroke
+  const [category, setCategory] = React.useState("");
+  const [offset, setOffset] = React.useState(0);
+  const [recErr, setRecErr] = React.useState("");
+
+  const loadRecords = React.useCallback(async () => {
+    const params = new URLSearchParams({ limit: String(RECORD_PAGE_SIZE), offset: String(offset) });
+    if (category) params.set("category", category);
+    if (query.trim()) params.set("q", query.trim());
+    try {
+      const r = await apiFetch(`/intel/records?${params.toString()}`);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const data = (await r.json()) as { records: IntelRecord[] };
+      setRecords(data.records ?? []);
+      setRecErr("");
+    } catch (e) {
+      setRecErr((e as Error).message || t("Failed to load"));
+    }
+  }, [category, offset, query]);
+
+  React.useEffect(() => {
+    void loadRecords();
+  }, [loadRecords]);
 
   const load = React.useCallback(async () => {
     try {
@@ -164,6 +210,52 @@ export default function IntelPage() {
     );
   }
 
+  function applySearch() {
+    setOffset(0);
+    setQuery(queryInput);
+  }
+
+  let recordsBody: React.ReactNode;
+  if (recErr) {
+    recordsBody = <p className="text-sm text-destructive">{recErr}</p>;
+  } else if (records.length === 0) {
+    recordsBody = (
+      <p className="text-sm text-muted-foreground">{t("No records yet. Sync a feed or add a write-up.")}</p>
+    );
+  } else {
+    recordsBody = (
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("Record")}</TableHead>
+            <TableHead>{t("Category")}</TableHead>
+            <TableHead>{t("Source")}</TableHead>
+            <TableHead>{t("Aliases")}</TableHead>
+            <TableHead>{t("Status")}</TableHead>
+            <TableHead>{t("Updated")}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {records.map((rec) => (
+            <TableRow key={rec.id}>
+              <TableCell className="font-medium">
+                <span className="block">{recordTitle(rec)}</span>
+                <span className="text-muted-foreground text-xs">{rec.stable_id}</span>
+              </TableCell>
+              <TableCell>
+                <Badge variant="outline">{rec.category}</Badge>
+              </TableCell>
+              <TableCell className="text-muted-foreground uppercase">{rec.source_kind}</TableCell>
+              <TableCell className="text-muted-foreground">{(rec.aliases ?? []).slice(0, 3).join(", ")}</TableCell>
+              <TableCell>{rec.status}</TableCell>
+              <TableCell className="text-muted-foreground">{new Date(rec.updated_at).toLocaleDateString()}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    );
+  }
+
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">
       <div>
@@ -209,6 +301,64 @@ export default function IntelPage() {
       </Card>
 
       {body}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("Catalog")}</CardTitle>
+          <CardDescription>{t("Browse and search ingested intelligence records.")}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") applySearch();
+              }}
+              placeholder={t("Search id or alias (e.g. CVE-2021-44228)…")}
+              className="max-w-xs"
+            />
+            <Button variant="outline" onClick={() => applySearch()}>
+              {t("Search")}
+            </Button>
+            <select
+              value={category}
+              onChange={(e) => {
+                setOffset(0);
+                setCategory(e.target.value);
+              }}
+              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c || "all"} value={c}>
+                  {c === "" ? t("All categories") : c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {recordsBody}
+
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={offset === 0}
+              onClick={() => setOffset(Math.max(0, offset - RECORD_PAGE_SIZE))}
+            >
+              {t("Previous")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={records.length < RECORD_PAGE_SIZE}
+              onClick={() => setOffset(offset + RECORD_PAGE_SIZE)}
+            >
+              {t("Next")}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
