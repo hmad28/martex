@@ -8,6 +8,14 @@ const (
 	OSVSourceURL  = osvBaseURL
 )
 
+// CISA KEV feed identity. CISA is authoritative for in-the-wild exploitation,
+// so the source is trusted. Synced in bulk via KEVIngester, not a watch-list.
+const (
+	KEVSourceKind = "kev"
+	KEVSourceName = "CISA KEV"
+	KEVSourceURL  = kevCatalogURL
+)
+
 // Research write-up source. Write-ups are untrusted public research, so the
 // source is quarantined (blueprint 5.1): records land for human review, not as
 // authoritative intel. It has no feed URL and no automatic sync — records are

@@ -41,6 +41,10 @@ func (s *Server) seedIntelSources() {
 		log.Printf("[intel] seed OSV source: %v", err)
 	}
 	if _, _, err := s.m.pg.Intelligence().UpsertSource(
+		intel.KEVSourceKind, intel.KEVSourceName, intel.KEVSourceURL, "authoritative"); err != nil {
+		log.Printf("[intel] seed KEV source: %v", err)
+	}
+	if _, _, err := s.m.pg.Intelligence().UpsertSource(
 		intel.ResearchSourceKind, intel.ResearchSourceName, "", intel.ResearchSourceTrust); err != nil {
 		log.Printf("[intel] seed research source: %v", err)
 	}
@@ -70,31 +74,35 @@ func (s *Server) syncIntelSource(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	// Only the OSV feed has an automatic fetcher; other kinds (e.g. research
-	// write-ups) are populated through their own handlers, not this sync.
-	if src.Kind != intel.OSVSourceKind {
+	ctx, cancel := context.WithTimeout(r.Context(), intelSyncTimeout)
+	defer cancel()
+	store := s.m.pg.Intelligence()
+
+	var res intel.SyncResult
+	switch src.Kind {
+	case intel.OSVSourceKind:
+		ids := intel.DefaultOSVWatchlist
+		if r.ContentLength != 0 {
+			var body struct {
+				IDs []string `json:"ids"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+				writeErr(w, 400, "invalid body")
+				return
+			}
+			if len(body.IDs) > 0 {
+				ids = body.IDs
+			}
+		}
+		res, err = (&intel.Ingester{Client: intel.NewOSVClient(), Store: store, SourceID: id}).Sync(ctx, ids)
+	case intel.KEVSourceKind:
+		res, err = (&intel.KEVIngester{Client: intel.NewKEVClient(), Store: store, SourceID: id}).Sync(ctx)
+	default:
+		// Other kinds (e.g. research write-ups) are populated through their own
+		// handlers, not this sync.
 		writeErr(w, 400, "source does not support automatic sync")
 		return
 	}
-
-	ids := intel.DefaultOSVWatchlist
-	if r.ContentLength != 0 {
-		var body struct {
-			IDs []string `json:"ids"`
-		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
-			writeErr(w, 400, "invalid body")
-			return
-		}
-		if len(body.IDs) > 0 {
-			ids = body.IDs
-		}
-	}
-
-	ig := &intel.Ingester{Client: intel.NewOSVClient(), Store: s.m.pg.Intelligence(), SourceID: id}
-	ctx, cancel := context.WithTimeout(r.Context(), intelSyncTimeout)
-	defer cancel()
-	res, err := ig.Sync(ctx, ids)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
