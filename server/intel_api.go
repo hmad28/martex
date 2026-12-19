@@ -46,12 +46,34 @@ func (s *Server) seedIntelSources() {
 		log.Printf("[intel] seed KEV source: %v", err)
 	}
 	if _, _, err := s.m.pg.Intelligence().UpsertSource(
+		intel.NVDSourceKind, intel.NVDSourceName, intel.NVDSourceURL, "authoritative"); err != nil {
+		log.Printf("[intel] seed NVD source: %v", err)
+	}
+	if _, _, err := s.m.pg.Intelligence().UpsertSource(
 		intel.ResearchSourceKind, intel.ResearchSourceName, "", intel.ResearchSourceTrust); err != nil {
 		log.Printf("[intel] seed research source: %v", err)
 	}
 }
 
 const intelSyncTimeout = 2 * time.Minute
+
+// decodeWatchlist reads an optional {"ids":[...]} override from a per-id feed's
+// sync body, returning def when the body is empty. A malformed body is an error.
+func decodeWatchlist(r *http.Request, def []string) ([]string, error) {
+	if r.ContentLength == 0 {
+		return def, nil
+	}
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+		return nil, err
+	}
+	if len(body.IDs) > 0 {
+		return body.IDs, nil
+	}
+	return def, nil
+}
 
 // syncIntelSource fetches a feed's advisories into the catalog. With no body it
 // uses the built-in starter watch-list; a JSON body {"ids":[...]} overrides it.
@@ -82,20 +104,19 @@ func (s *Server) syncIntelSource(w http.ResponseWriter, r *http.Request) {
 	var res intel.SyncResult
 	switch src.Kind {
 	case intel.OSVSourceKind:
-		ids := intel.DefaultOSVWatchlist
-		if r.ContentLength != 0 {
-			var body struct {
-				IDs []string `json:"ids"`
-			}
-			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
-				writeErr(w, 400, "invalid body")
-				return
-			}
-			if len(body.IDs) > 0 {
-				ids = body.IDs
-			}
+		ids, derr := decodeWatchlist(r, intel.DefaultOSVWatchlist)
+		if derr != nil {
+			writeErr(w, 400, "invalid body")
+			return
 		}
 		res, err = (&intel.Ingester{Client: intel.NewOSVClient(), Store: store, SourceID: id}).Sync(ctx, ids)
+	case intel.NVDSourceKind:
+		ids, derr := decodeWatchlist(r, intel.DefaultNVDWatchlist)
+		if derr != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		res, err = (&intel.NVDIngester{Client: intel.NewNVDClient(), Store: store, SourceID: id}).Sync(ctx, ids)
 	case intel.KEVSourceKind:
 		res, err = (&intel.KEVIngester{Client: intel.NewKEVClient(), Store: store, SourceID: id}).Sync(ctx)
 	default:

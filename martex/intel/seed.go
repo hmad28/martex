@@ -8,6 +8,14 @@ const (
 	OSVSourceURL  = osvBaseURL
 )
 
+// NVD feed identity. NIST is authoritative for CVE records. Synced per-id via a
+// watch-list (like OSV); records are namespaced "nvd:CVE-…" (see nvd.go).
+const (
+	NVDSourceKind = "nvd"
+	NVDSourceName = "NVD"
+	NVDSourceURL  = nvdBaseURL
+)
+
 // CISA KEV feed identity. CISA is authoritative for in-the-wild exploitation,
 // so the source is trusted. Synced in bulk via KEVIngester, not a watch-list.
 const (
