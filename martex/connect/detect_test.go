@@ -1,6 +1,7 @@
 package connect
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -34,5 +35,34 @@ func TestDetect(t *testing.T) {
 		if s.Found {
 			t.Errorf("empty path counted as found: %+v", s)
 		}
+	}
+}
+
+func TestDetectAndProbe(t *testing.T) {
+	look := func(bin string) (string, error) {
+		if bin == "claude" || bin == "codex" {
+			return "/bin/" + bin, nil
+		}
+		return "", errors.New("not found")
+	}
+	// Fake prober: claude signed in, codex not. Must only be called for found tools.
+	probe := func(_ context.Context, path string, _ []string) bool {
+		if path == "/bin/agy" {
+			t.Error("probed an absent tool")
+		}
+		return path == "/bin/claude"
+	}
+	by := map[string]Status{}
+	for _, s := range DetectAndProbe(context.Background(), look, probe) {
+		by[s.Provider] = s
+	}
+	if !by["claude"].Authenticated {
+		t.Error("claude should be authenticated")
+	}
+	if by["chatgpt"].Authenticated {
+		t.Error("codex is found but not signed in; must not be authenticated")
+	}
+	if by["antigravity"].Authenticated || by["antigravity"].Found {
+		t.Error("agy absent; must be neither found nor authenticated")
 	}
 }

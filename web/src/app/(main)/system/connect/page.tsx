@@ -29,8 +29,15 @@ type CLIStatus = {
   binary: string;
   label: string;
   found: boolean;
+  authenticated: boolean;
   path?: string;
 };
+
+function cliBadge(c: CLIStatus) {
+  if (!c.found) return <Badge variant="outline">{t("not installed")}</Badge>;
+  if (c.authenticated) return <Badge variant="secondary">{t("signed in")}</Badge>;
+  return <Badge variant="outline">{t("installed, not signed in")}</Badge>;
+}
 
 const STATUSES = ["disconnected", "connected", "error", "unknown"];
 
@@ -222,14 +229,14 @@ export default function ConnectPage() {
             <CardTitle>{t("Local provider CLIs")}</CardTitle>
             <CardDescription>
               {t(
-                "Official native clients detected on this machine. MARTEX only checks they are installed — it never reads their stored login.",
+                "Official native clients on this machine. MARTEX checks each one's own sign-in status and never reads its stored login.",
               )}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {clis.map((c) => (
               <div key={c.binary} className="flex items-center gap-2 text-sm">
-                <Badge variant={c.found ? "secondary" : "outline"}>{c.found ? t("detected") : t("not found")}</Badge>
+                {cliBadge(c)}
                 <span className="font-medium">{c.label}</span>
                 <code className="text-muted-foreground text-xs">{c.binary}</code>
                 {c.path && <span className="truncate text-muted-foreground text-xs">{c.path}</span>}

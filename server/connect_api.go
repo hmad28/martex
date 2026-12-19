@@ -52,10 +52,11 @@ func (s *Server) seedProviderConnections() {
 }
 
 // detectConnectCLIs reports which official provider CLIs are installed locally
-// (read-only; runs no CLI, reads no credential). This is the native-client
-// detection behind the Connect UI's "local CLI" status.
+// and signed in. It runs each tool's own cheap status command (no inference,
+// no quota) and reads only the exit code — never the command output, which can
+// carry account identifiers. This backs the Connect UI's native-client status.
 func (s *Server) detectConnectCLIs(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"clis": connect.DetectPATH()})
+	writeJSON(w, 200, map[string]any{"clis": connect.DetectAndProbePATH(r.Context())})
 }
 
 func (s *Server) listProviderConnections(w http.ResponseWriter, r *http.Request) {

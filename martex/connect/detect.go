@@ -1,40 +1,50 @@
-// Package connect detects the official provider CLIs installed locally, so
-// MARTEX Connect can show which native clients are available (BYOS, blueprint
-// 8.1). It only checks whether a binary is on PATH — it runs nothing, reads no
-// credentials, and never touches the CLI's stored session.
+// Package connect detects the official provider CLIs installed locally and
+// whether they are signed in, so MARTEX Connect can show which native clients
+// are usable (BYOS, blueprint 8.1). Detection only checks PATH. The auth probe
+// runs the CLI's own cheap status command and reads ONLY its exit code — the
+// command's output is discarded, because it can contain account identifiers
+// (e.g. an email). MARTEX never reads the CLI's stored credentials.
 package connect
 
-import "os/exec"
+import (
+	"context"
+	"os/exec"
+	"sync"
+	"time"
+)
 
-// Tool maps an installed official CLI to the provider connection it backs.
+// Tool maps an installed official CLI to the provider connection it backs, with
+// the cheap, non-inference status command used to probe sign-in.
 type Tool struct {
-	Provider string
-	Binary   string
-	Label    string
+	Provider   string
+	Binary     string
+	Label      string
+	StatusArgs []string // exits 0 iff signed in; no inference, no quota cost
 }
 
-// Tools is the fixed set of local CLIs MARTEX can detect. Each is the provider's
-// own official client (the blueprint 8.1 native-client path): claude → Claude
-// Code, codex → ChatGPT/Codex, agy → Google Antigravity.
+// Tools is the fixed set of local CLIs MARTEX can detect (blueprint 8.1
+// native-client path): claude → Claude Code, codex → ChatGPT/Codex, agy →
+// Google Antigravity.
 var Tools = []Tool{
-	{Provider: "claude", Binary: "claude", Label: "Claude Code"},
-	{Provider: "chatgpt", Binary: "codex", Label: "Codex"},
-	{Provider: "antigravity", Binary: "agy", Label: "Antigravity"},
+	{Provider: "claude", Binary: "claude", Label: "Claude Code", StatusArgs: []string{"auth", "status"}},
+	{Provider: "chatgpt", Binary: "codex", Label: "Codex", StatusArgs: []string{"login", "status"}},
+	{Provider: "antigravity", Binary: "agy", Label: "Antigravity", StatusArgs: []string{"login", "--status"}},
 }
 
 // Status is a detection result for one tool. Path is the resolved binary
-// location (non-secret); Found is false when the binary is not on PATH.
+// location (non-secret). Authenticated is true only when the tool is Found and
+// its status command exited 0.
 type Status struct {
-	Provider string `json:"provider"`
-	Binary   string `json:"binary"`
-	Label    string `json:"label"`
-	Found    bool   `json:"found"`
-	Path     string `json:"path,omitempty"`
+	Provider      string `json:"provider"`
+	Binary        string `json:"binary"`
+	Label         string `json:"label"`
+	Found         bool   `json:"found"`
+	Authenticated bool   `json:"authenticated"`
+	Path          string `json:"path,omitempty"`
 }
 
 // Detect reports which tools are present, resolving each binary with look
-// (exec.LookPath in production). It runs no CLI and reads no credential:
-// presence on PATH is the whole check.
+// (exec.LookPath in production). It runs no CLI and reads no credential.
 func Detect(look func(string) (string, error)) []Status {
 	out := make([]Status, 0, len(Tools))
 	for _, t := range Tools {
@@ -48,5 +58,48 @@ func Detect(look func(string) (string, error)) []Status {
 	return out
 }
 
-// DetectPATH detects against the real PATH.
-func DetectPATH() []Status { return Detect(exec.LookPath) }
+// Prober reports whether a tool at path is signed in by running args. The
+// production prober execs with a timeout and uses ONLY the exit code; a test can
+// substitute a fake.
+type Prober func(ctx context.Context, path string, args []string) bool
+
+// DetectAndProbe detects presence (via look) and, for each found tool, probes
+// sign-in (via probe) concurrently. A nil probe skips auth checks. Each found
+// tool's probe writes its own slice element, so the concurrent writes don't race.
+func DetectAndProbe(ctx context.Context, look func(string) (string, error), probe Prober) []Status {
+	out := Detect(look)
+	if probe == nil {
+		return out
+	}
+	var wg sync.WaitGroup
+	for i := range out {
+		if !out[i].Found {
+			continue
+		}
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			out[i].Authenticated = probe(ctx, out[i].Path, Tools[i].StatusArgs)
+		}(i)
+	}
+	wg.Wait()
+	return out
+}
+
+// execProbe returns the production Prober: it execs the status command with a
+// timeout and returns true iff it exits 0. stdin/stdout/stderr default to the
+// null device, so the command's output (which may carry identifiers) is never
+// captured, and no interactive prompt can block it.
+func execProbe(timeout time.Duration) Prober {
+	return func(ctx context.Context, path string, args []string) bool {
+		pctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return exec.CommandContext(pctx, path, args...).Run() == nil
+	}
+}
+
+// DetectAndProbePATH detects and probes against the real environment, bounding
+// each probe to 20s.
+func DetectAndProbePATH(ctx context.Context) []Status {
+	return DetectAndProbe(ctx, exec.LookPath, execProbe(20*time.Second))
+}
