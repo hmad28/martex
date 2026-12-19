@@ -1,0 +1,206 @@
+"use client";
+
+import * as React from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { t } from "@/i18n";
+import { apiFetch } from "@/lib/api-fetch";
+
+type ProviderConnection = {
+  provider: string;
+  mechanism: string;
+  status: string;
+  eligibility: string;
+  reference: string;
+  allowed_workloads: string[] | null;
+  budget_limit_cents?: number | null;
+  last_verified_at?: string | null;
+  notes: string;
+};
+
+type Draft = { status: string; reference: string; workloads: string; budget: string };
+
+const STATUSES = ["disconnected", "connected", "error", "unknown"];
+
+function eligibilityVariant(e: string): "secondary" | "destructive" | "outline" {
+  if (e === "supported") return "secondary";
+  if (e === "unsupported") return "destructive";
+  return "outline";
+}
+
+export default function ConnectPage() {
+  const [providers, setProviders] = React.useState<ProviderConnection[] | null>(null);
+  const [drafts, setDrafts] = React.useState<Record<string, Draft>>({});
+  const [error, setError] = React.useState("");
+  const [savingProvider, setSavingProvider] = React.useState("");
+  const [msg, setMsg] = React.useState("");
+
+  const load = React.useCallback(async () => {
+    try {
+      const r = await apiFetch("/connect/providers");
+      if (!r.ok) throw new Error(`${r.status}`);
+      const data = (await r.json()) as { providers: ProviderConnection[] };
+      const list = data.providers ?? [];
+      setProviders(list);
+      const d: Record<string, Draft> = {};
+      for (const p of list) {
+        d[p.provider] = {
+          status: p.status,
+          reference: p.reference,
+          workloads: (p.allowed_workloads ?? []).join(", "),
+          budget: p.budget_limit_cents == null ? "" : (p.budget_limit_cents / 100).toString(),
+        };
+      }
+      setDrafts(d);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message || t("Failed to load"));
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void load();
+  }, [load]);
+
+  function setDraft(provider: string, patch: Partial<Draft>) {
+    setDrafts((d) => ({ ...d, [provider]: { ...d[provider], ...patch } }));
+  }
+
+  async function save(provider: string) {
+    const draft = drafts[provider];
+    if (!draft) return;
+    let budget: number | null = null;
+    if (draft.budget.trim()) {
+      const dollars = Number.parseFloat(draft.budget);
+      if (Number.isNaN(dollars) || dollars < 0) {
+        setMsg(t("Budget must be a non-negative number."));
+        return;
+      }
+      budget = Math.round(dollars * 100);
+    }
+    setSavingProvider(provider);
+    setMsg("");
+    try {
+      const r = await apiFetch(`/connect/providers/${provider}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: draft.status,
+          reference: draft.reference,
+          allowed_workloads: draft.workloads
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          budget_limit_cents: budget,
+        }),
+      });
+      if (!r.ok) throw new Error(`${r.status}`);
+      setMsg(`${t("Saved")}: ${provider}`);
+      await load();
+    } catch (e) {
+      setMsg((e as Error).message || t("Save failed"));
+    } finally {
+      setSavingProvider("");
+    }
+  }
+
+  let body: React.ReactNode;
+  if (error) {
+    body = <p className="text-sm text-destructive">{error}</p>;
+  } else if (providers === null) {
+    body = <p className="text-sm text-muted-foreground">{t("Loading…")}</p>;
+  } else {
+    body = (
+      <div className="flex flex-col gap-4">
+        {providers.map((p) => (
+          <Card key={p.provider}>
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <CardTitle className="capitalize">{p.provider}</CardTitle>
+                <Badge variant={eligibilityVariant(p.eligibility)}>{p.eligibility}</Badge>
+              </div>
+              <CardDescription>{p.mechanism}</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <p className="text-sm text-muted-foreground">{p.notes}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${p.provider}-status`}>{t("Status")}</Label>
+                  <select
+                    id={`${p.provider}-status`}
+                    value={drafts[p.provider]?.status ?? p.status}
+                    onChange={(e) => setDraft(p.provider, { status: e.target.value })}
+                    className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                  >
+                    {STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${p.provider}-ref`}>{t("Account reference (non-secret)")}</Label>
+                  <Input
+                    id={`${p.provider}-ref`}
+                    value={drafts[p.provider]?.reference ?? ""}
+                    onChange={(e) => setDraft(p.provider, { reference: e.target.value })}
+                    placeholder={t("e.g. workspace or account label")}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${p.provider}-wl`}>{t("Allowed workloads (comma-separated)")}</Label>
+                  <Input
+                    id={`${p.provider}-wl`}
+                    value={drafts[p.provider]?.workloads ?? ""}
+                    onChange={(e) => setDraft(p.provider, { workloads: e.target.value })}
+                    placeholder="research, dev"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${p.provider}-budget`}>{t("Budget limit (USD, blank = none)")}</Label>
+                  <Input
+                    id={`${p.provider}-budget`}
+                    value={drafts[p.provider]?.budget ?? ""}
+                    onChange={(e) => setDraft(p.provider, { budget: e.target.value })}
+                    placeholder="25.00"
+                    inputMode="decimal"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <Button size="sm" disabled={savingProvider !== ""} onClick={() => void save(p.provider)}>
+                  {savingProvider === p.provider ? t("Saving…") : t("Save")}
+                </Button>
+                <span className="text-muted-foreground text-xs">
+                  {p.last_verified_at
+                    ? `${t("Last verified")}: ${new Date(p.last_verified_at).toLocaleString()}`
+                    : t("Never verified")}
+                </span>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">
+      <div>
+        <h1 className="text-lg font-semibold">{t("Connect Providers")}</h1>
+        <p className="text-sm text-muted-foreground">
+          {t(
+            "Bring your own subscription: record official provider connections, allowed workloads and budget. No passwords, cookies or tokens are stored here.",
+          )}
+        </p>
+        {msg && <p className="mt-1 text-sm text-muted-foreground">{msg}</p>}
+      </div>
+      {body}
+    </div>
+  );
+}
