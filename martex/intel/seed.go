@@ -8,6 +8,16 @@ const (
 	OSVSourceURL  = osvBaseURL
 )
 
+// Research write-up source. Write-ups are untrusted public research, so the
+// source is quarantined (blueprint 5.1): records land for human review, not as
+// authoritative intel. It has no feed URL and no automatic sync — records are
+// added one at a time via the write-up extraction handler.
+const (
+	ResearchSourceKind  = "research"
+	ResearchSourceName  = "Community Write-ups"
+	ResearchSourceTrust = "quarantine"
+)
+
 // DefaultOSVWatchlist is a small starter set of well-known advisories, so a
 // single "Sync now" brings real records into an empty catalog. All are native
 // OSV record ids (GHSA) that resolve via /v1/vulns/{id} and carry CVE aliases.

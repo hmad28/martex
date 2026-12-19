@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Autumn-27/artex/db"
@@ -24,6 +25,7 @@ func (s *Server) registerIntel(mux *apiMux) {
 	s.handle(mux, "GET /api/intel/sources", perm.Authenticated, s.listIntelSources)
 	s.handle(mux, "GET /api/intel/records/{id}", perm.Authenticated, s.lookupIntelRecord)
 	s.handle(mux, "POST /api/intel/sources/{id}/sync", perm.Authenticated, s.syncIntelSource)
+	s.handle(mux, "POST /api/intel/writeups", perm.Authenticated, s.createIntelWriteup)
 }
 
 // seedIntelSources registers the built-in OSV feed once, idempotently, so a
@@ -36,6 +38,10 @@ func (s *Server) seedIntelSources() {
 	if _, _, err := s.m.pg.Intelligence().UpsertSource(
 		intel.OSVSourceKind, intel.OSVSourceName, intel.OSVSourceURL, "authoritative"); err != nil {
 		log.Printf("[intel] seed OSV source: %v", err)
+	}
+	if _, _, err := s.m.pg.Intelligence().UpsertSource(
+		intel.ResearchSourceKind, intel.ResearchSourceName, "", intel.ResearchSourceTrust); err != nil {
+		log.Printf("[intel] seed research source: %v", err)
 	}
 }
 
@@ -54,12 +60,19 @@ func (s *Server) syncIntelSource(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid source id")
 		return
 	}
-	if _, err := s.m.pg.Intelligence().GetSource(id); err != nil {
+	src, err := s.m.pg.Intelligence().GetSource(id)
+	if err != nil {
 		if errors.Is(err, db.ErrIntelSourceNotFound) {
 			writeErr(w, 404, "source not found")
 			return
 		}
 		writeErr(w, 500, err.Error())
+		return
+	}
+	// Only the OSV feed has an automatic fetcher; other kinds (e.g. research
+	// write-ups) are populated through their own handlers, not this sync.
+	if src.Kind != intel.OSVSourceKind {
+		writeErr(w, 400, "source does not support automatic sync")
 		return
 	}
 
@@ -116,4 +129,76 @@ func (s *Server) lookupIntelRecord(w http.ResponseWriter, r *http.Request) {
 		recs = []db.IntelRecord{}
 	}
 	writeJSON(w, 200, map[string]any{"identifier": id, "records": recs})
+}
+
+const (
+	// maxWriteupBytes caps the pasted write-up body: a long article, not a book.
+	maxWriteupBytes = 1 << 20 // 1 MiB
+	// writeupExtractMaxTokens bounds the extraction reply (a small JSON object).
+	writeupExtractMaxTokens = 2048
+	writeupExtractTimeout   = 2 * time.Minute
+)
+
+// createIntelWriteup extracts structured intel from a pasted security write-up
+// and files it in the catalog under the quarantined research source for human
+// review. The body is {text, source_url?}: text is the write-up itself (paste
+// works for login-gated sources); source_url is provenance only and is NOT
+// fetched — a user-supplied URL fetched server-side would be an SSRF sink.
+//
+// shortcut: paste only. Server-side fetch of a public write-up URL needs an
+// SSRF guard (scheme + private-range blocking) and is a separate slice.
+func (s *Server) createIntelWriteup(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text      string `json:"text"`
+		SourceURL string `json:"source_url"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxWriteupBytes)).Decode(&body); err != nil {
+		writeErr(w, 400, "invalid body")
+		return
+	}
+	if strings.TrimSpace(body.Text) == "" {
+		writeErr(w, 400, "text is required")
+		return
+	}
+
+	prov, _, err := s.judgeProvider(0)
+	if err != nil {
+		writeErr(w, 503, "no LLM configured for extraction: "+err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), writeupExtractTimeout)
+	defer cancel()
+	out, err := streamCollectText(ctx, prov, intel.WriteupExtractPrompt, body.Text, writeupExtractMaxTokens)
+	if err != nil {
+		writeErr(w, 502, "extraction failed: "+err.Error())
+		return
+	}
+	rec, err := intel.ParseWriteup([]byte(out))
+	if err != nil {
+		writeErr(w, 422, err.Error())
+		return
+	}
+
+	// Ensure the quarantined research source exists and get its id (idempotent).
+	srcID, _, err := s.m.pg.Intelligence().UpsertSource(
+		intel.ResearchSourceKind, intel.ResearchSourceName, "", intel.ResearchSourceTrust)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	recordID, revision, created, err := s.m.pg.Intelligence().IngestRecordRevision(
+		srcID, rec.Key(body.SourceURL), "writeup", rec.Aliases,
+		rec.ContentHash(), "active", nil, nil, body.SourceURL, json.RawMessage(rec.Canonical))
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"record_id":  recordID,
+		"revision":   revision,
+		"created":    created,
+		"title":      rec.Title,
+		"vuln_class": rec.VulnClass,
+		"aliases":    rec.Aliases,
+	})
 }
