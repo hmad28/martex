@@ -48,6 +48,7 @@ type IntelRecord = {
   updated_at: string;
   source_kind: string;
   source_url: string;
+  reviewed_at?: string | null;
   metadata?: { title?: string; summary?: string; vuln_class?: string } | null;
 };
 
@@ -215,6 +216,27 @@ export default function IntelPage() {
     setQuery(queryInput);
   }
 
+  async function review(id: number) {
+    try {
+      const r = await apiFetch(`/intel/records/${id}/review`, { method: "POST" });
+      if (!r.ok) throw new Error(`${r.status}`);
+      await loadRecords();
+    } catch (e) {
+      setRecErr((e as Error).message || t("Review failed"));
+    }
+  }
+
+  // Review only applies to quarantined write-ups; feed records show nothing.
+  function reviewCell(rec: IntelRecord): React.ReactNode {
+    if (rec.category !== "writeup") return <span className="text-muted-foreground">{t("—")}</span>;
+    if (rec.reviewed_at) return <Badge variant="secondary">{t("reviewed")}</Badge>;
+    return (
+      <Button size="sm" variant="outline" onClick={() => void review(rec.id)}>
+        {t("Mark reviewed")}
+      </Button>
+    );
+  }
+
   let recordsBody: React.ReactNode;
   if (recErr) {
     recordsBody = <p className="text-sm text-destructive">{recErr}</p>;
@@ -233,6 +255,7 @@ export default function IntelPage() {
             <TableHead>{t("Aliases")}</TableHead>
             <TableHead>{t("Status")}</TableHead>
             <TableHead>{t("Updated")}</TableHead>
+            <TableHead>{t("Review")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -249,6 +272,7 @@ export default function IntelPage() {
               <TableCell className="text-muted-foreground">{(rec.aliases ?? []).slice(0, 3).join(", ")}</TableCell>
               <TableCell>{rec.status}</TableCell>
               <TableCell className="text-muted-foreground">{new Date(rec.updated_at).toLocaleDateString()}</TableCell>
+              <TableCell>{reviewCell(rec)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
