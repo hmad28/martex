@@ -31,10 +31,10 @@ func TestLoadTaskUserAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ taskID, want string }{
-		{"42", "ARTEX-Assessment/1.0 (engagement=FS-17)"},
-		{"43", "ARTEX-Assessment/1.0"},
-		{"44", "ARTEX-Assessment/1.0 (engagement=" + maxReference + ")"},
-		{"45", "ARTEX-Assessment/1.0"},
+		{"42", "Martex-Assessment/1.0 (engagement=FS-17)"},
+		{"43", "Martex-Assessment/1.0"},
+		{"44", "Martex-Assessment/1.0 (engagement=" + maxReference + ")"},
+		{"45", "Martex-Assessment/1.0"},
 		{"46", ""},
 		{"", ""},
 	} {
