@@ -40,6 +40,14 @@ function cliBadge(c: CLIStatus) {
   return <Badge variant="outline">{t("installed, not signed in")}</Badge>;
 }
 
+type ActiveProfile = { id: string; name: string; format: string; model: string; is_default: boolean };
+
+// A profile's format tells whether the live backend is an API key or a local
+// subscription CLI. "cli" is the local-subscription backend (slice P5d+).
+function backendKind(format: string) {
+  return format === "cli" ? t("AI subscription") : t("API key / provider");
+}
+
 const STATUSES = ["disconnected", "connected", "error", "unknown"];
 
 function eligibilityVariant(e: string): "secondary" | "destructive" | "outline" {
@@ -51,6 +59,7 @@ function eligibilityVariant(e: string): "secondary" | "destructive" | "outline" 
 export default function ConnectPage() {
   const [providers, setProviders] = React.useState<ProviderConnection[] | null>(null);
   const [clis, setClis] = React.useState<CLIStatus[]>([]);
+  const [activeProfile, setActiveProfile] = React.useState<ActiveProfile | null>(null);
   const [drafts, setDrafts] = React.useState<Record<string, Draft>>({});
   const [error, setError] = React.useState("");
   const [savingProvider, setSavingProvider] = React.useState("");
@@ -79,6 +88,12 @@ export default function ConnectPage() {
       if (cr.ok) {
         const cd = (await cr.json()) as { clis: CLIStatus[] };
         setClis(cd.clis ?? []);
+      }
+
+      const pr = await apiFetch("/llm/profiles");
+      if (pr.ok) {
+        const pd = (await pr.json()) as { profiles: ActiveProfile[] };
+        setActiveProfile((pd.profiles ?? []).find((p) => p.is_default) ?? null);
       }
     } catch (e) {
       setError((e as Error).message || t("Failed to load"));
@@ -222,17 +237,32 @@ export default function ConnectPage() {
           )}
         </p>
         {msg && <p className="mt-1 text-sm text-muted-foreground">{msg}</p>}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href="/system/llm">{t("Set up API keys / switch active model")}</Link>
-          </Button>
-          <span className="text-xs text-muted-foreground">
-            {t(
-              "API keys and the active provider live under System → LLM. Add a backup profile and enable the pool there so a provider that runs out of balance fails over automatically.",
-            )}
-          </span>
-        </div>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("Active inference backend")}</CardTitle>
+          <CardDescription>
+            {t("What MARTEX actually uses to run models right now. Change it or add a backup under System → LLM.")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2 text-sm">
+          {activeProfile ? (
+            <>
+              <Badge>{backendKind(activeProfile.format)}</Badge>
+              <span className="font-medium">{activeProfile.name}</span>
+              <code className="text-muted-foreground text-xs">
+                {activeProfile.format} · {activeProfile.model}
+              </code>
+            </>
+          ) : (
+            <span className="text-muted-foreground">{t("No active backend set — set one under System → LLM.")}</span>
+          )}
+          <Button asChild variant="outline" size="sm" className="ml-auto">
+            <Link href="/system/llm">{t("Change / set up")}</Link>
+          </Button>
+        </CardContent>
+      </Card>
 
       {clis.length > 0 && (
         <Card>
@@ -240,7 +270,7 @@ export default function ConnectPage() {
             <CardTitle>{t("Local provider CLIs")}</CardTitle>
             <CardDescription>
               {t(
-                "Official native clients on this machine. MARTEX checks each one's own sign-in status and never reads its stored login.",
+                "Official native clients on this machine. MARTEX checks each one's own sign-in status and never reads its stored login. Not yet used as an inference backend — that is coming; today the active backend is always the API profile above.",
               )}
             </CardDescription>
           </CardHeader>
