@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import * as React from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -221,6 +222,16 @@ export default function ConnectPage() {
           )}
         </p>
         {msg && <p className="mt-1 text-sm text-muted-foreground">{msg}</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href="/system/llm">{t("Set up API keys / switch active model")}</Link>
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            {t(
+              "API keys and the active provider live under System → LLM. Add a backup profile and enable the pool there so a provider that runs out of balance fails over automatically.",
+            )}
+          </span>
+        </div>
       </div>
 
       {clis.length > 0 && (
