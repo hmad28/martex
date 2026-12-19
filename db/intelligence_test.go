@@ -320,6 +320,47 @@ func TestIntelIngestRecordRevisionAtomic(t *testing.T) {
 	}
 }
 
+func TestIntelSetReviewed(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	defer d.Close()
+	is := d.Intelligence()
+
+	srcID, _, err := is.UpsertSource("research", "WU (review)", "", "quarantine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanupIntelSource(d, srcID)
+
+	if _, _, _, err := is.IngestRecordRevision(srcID, "writeup:rev1", "writeup", nil,
+		"h1", "active", nil, nil, "", json.RawMessage(`{"title":"t"}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pending until reviewed.
+	rec, err := is.GetRecord("writeup:rev1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.ReviewedAt != nil {
+		t.Errorf("new record already reviewed: %v", rec.ReviewedAt)
+	}
+
+	if err := is.SetReviewed("writeup:rev1"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err = is.GetRecord("writeup:rev1"); err != nil || rec.ReviewedAt == nil {
+		t.Errorf("record not marked reviewed: rec=%+v err=%v", rec, err)
+	}
+
+	// Unknown id reports not found.
+	if err := is.SetReviewed("writeup:nope"); !errors.Is(err, ErrIntelRecordNotFound) {
+		t.Errorf("SetReviewed(unknown) = %v, want ErrIntelRecordNotFound", err)
+	}
+}
+
 func hasAlias(aliases []string, want string) bool {
 	for _, a := range aliases {
 		if a == want {

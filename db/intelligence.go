@@ -45,6 +45,7 @@ type IntelRecord struct {
 	LatestRevision int      `json:"latest_revision"`
 	Status         string   `json:"status"`
 	SupersededBy   *string  `json:"superseded_by,omitempty"`
+	ReviewedAt     *string  `json:"reviewed_at,omitempty"` // nil = pending human review
 	CreatedAt      string   `json:"created_at"`
 	UpdatedAt      string   `json:"updated_at"`
 }
@@ -295,6 +296,24 @@ func (s *IntelStore) MarkWithdrawn(stableID string) error {
 	return s.setRecordStatus(stableID, "withdrawn", nil)
 }
 
+// SetReviewed promotes a record out of pending review by stamping reviewed_at.
+// Returns ErrIntelRecordNotFound when no record carries the id.
+//
+// shortcut: one-way promotion (no un-review); add a clear path if operators need
+// to send a record back to pending.
+func (s *IntelStore) SetReviewed(stableID string) error {
+	res, err := s.db.Exec(
+		`UPDATE intelligence_records SET reviewed_at = now(), updated_at = now() WHERE rkey = $1`,
+		normalizeIntelKey(stableID))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrIntelRecordNotFound
+	}
+	return nil
+}
+
 // MarkSuperseded flags a record as superseded, recording the stable id that
 // replaces it.
 func (s *IntelStore) MarkSuperseded(stableID, by string) error {
@@ -315,16 +334,16 @@ WHERE rkey = $1`, normalizeIntelKey(stableID), status, by)
 	return nil
 }
 
-const intelRecordCols = `id, source_id, stable_id, rkey, category, aliases, latest_revision, status, superseded_by, created_at, updated_at`
+const intelRecordCols = `id, source_id, stable_id, rkey, category, aliases, latest_revision, status, superseded_by, reviewed_at, created_at, updated_at`
 
 // scanIntelRecord reads one record row (in intelRecordCols order). It works for
 // both *sql.Row and *sql.Rows, so GetRecord and FindByAlias share one decode.
 func scanIntelRecord(sc interface{ Scan(...any) error }) (IntelRecord, error) {
 	var r IntelRecord
 	var aliasJSON []byte
-	var superseded sql.NullString
+	var superseded, reviewed sql.NullString
 	if err := sc.Scan(&r.ID, &r.SourceID, &r.StableID, &r.RKey, &r.Category, &aliasJSON,
-		&r.LatestRevision, &r.Status, &superseded, &r.CreatedAt, &r.UpdatedAt); err != nil {
+		&r.LatestRevision, &r.Status, &superseded, &reviewed, &r.CreatedAt, &r.UpdatedAt); err != nil {
 		return r, err
 	}
 	if err := json.Unmarshal(aliasJSON, &r.Aliases); err != nil {
@@ -332,6 +351,9 @@ func scanIntelRecord(sc interface{ Scan(...any) error }) (IntelRecord, error) {
 	}
 	if superseded.Valid {
 		r.SupersededBy = &superseded.String
+	}
+	if reviewed.Valid {
+		r.ReviewedAt = &reviewed.String
 	}
 	return r, nil
 }
@@ -426,7 +448,7 @@ func (s *IntelStore) ListRecords(category, query string, limit, offset int) ([]I
 	args = append(args, limit, offset)
 	rows, err := s.db.Query(`
 SELECT r.id, r.source_id, r.stable_id, r.rkey, r.category, r.aliases, r.latest_revision,
-       r.status, r.superseded_by, r.created_at, r.updated_at,
+       r.status, r.superseded_by, r.reviewed_at, r.created_at, r.updated_at,
        src.kind, rev.source_url, rev.retrieved_at, rev.metadata
 FROM intelligence_records r
 JOIN intelligence_sources src ON src.id = r.source_id
@@ -442,9 +464,9 @@ LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 	for rows.Next() {
 		var it IntelRecordSummary
 		var aliasJSON, meta []byte
-		var superseded, srcURL, retrieved sql.NullString
+		var superseded, reviewed, srcURL, retrieved sql.NullString
 		if err := rows.Scan(&it.ID, &it.SourceID, &it.StableID, &it.RKey, &it.Category, &aliasJSON,
-			&it.LatestRevision, &it.Status, &superseded, &it.CreatedAt, &it.UpdatedAt,
+			&it.LatestRevision, &it.Status, &superseded, &reviewed, &it.CreatedAt, &it.UpdatedAt,
 			&it.SourceKind, &srcURL, &retrieved, &meta); err != nil {
 			return nil, err
 		}
@@ -453,6 +475,9 @@ LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 		}
 		if superseded.Valid {
 			it.SupersededBy = &superseded.String
+		}
+		if reviewed.Valid {
+			it.ReviewedAt = &reviewed.String
 		}
 		it.SourceURL = srcURL.String
 		if retrieved.Valid {
