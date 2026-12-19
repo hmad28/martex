@@ -15,6 +15,7 @@ import {
   Network,
   Plug,
   Radio,
+  Rss,
   ScrollText,
   Send,
   Settings2,
@@ -104,6 +105,7 @@ export const sidebarItems: NavGroup[] = [
       { id: "skills", title: t("Skill"), url: "/system/skills", icon: Sparkles },
       { id: "tools", title: t("Tools"), url: "/system/tools", icon: Wrench },
       { id: "mcp", title: t("MCP"), url: "/system/mcp", icon: Plug },
+      { id: "intel", title: t("Intel Feeds"), url: "/system/intel", icon: Rss },
     ],
   },
   {
