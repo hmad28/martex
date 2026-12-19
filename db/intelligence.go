@@ -1,0 +1,315 @@
+package db
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+)
+
+// =====================================================================
+// MARTEX Intel catalog layer (intelligence_sources / _records / _revisions).
+//
+// This store only reads and writes the local intelligence catalog. It holds no
+// target, no credential and no execution path: the ARTEX engine never reads
+// these tables. External feed content lives in revision metadata as untrusted
+// data and is never treated as instructions.
+// =====================================================================
+
+// IntelSource is one configured feed and its sync state.
+type IntelSource struct {
+	ID         int64   `json:"id"`
+	Kind       string  `json:"kind"`
+	Name       string  `json:"name"`
+	SKey       string  `json:"skey"`
+	URL        string  `json:"url"`
+	Trust      string  `json:"trust"`
+	Enabled    bool    `json:"enabled"`
+	SyncCursor string  `json:"sync_cursor"`
+	LastSyncAt *string `json:"last_sync_at,omitempty"`
+	LastStatus string  `json:"last_status"`
+	CreatedAt  string  `json:"created_at"`
+	UpdatedAt  string  `json:"updated_at"`
+}
+
+// IntelRecord is one logical advisory/concept keyed by its normalized stable id.
+type IntelRecord struct {
+	ID             int64    `json:"id"`
+	SourceID       int64    `json:"source_id"`
+	StableID       string   `json:"stable_id"`
+	RKey           string   `json:"rkey"`
+	Category       string   `json:"category"`
+	Aliases        []string `json:"aliases"`
+	LatestRevision int      `json:"latest_revision"`
+	Status         string   `json:"status"`
+	SupersededBy   *string  `json:"superseded_by,omitempty"`
+	CreatedAt      string   `json:"created_at"`
+	UpdatedAt      string   `json:"updated_at"`
+}
+
+// IntelRevision is one immutable, point-in-time content snapshot of a record.
+type IntelRevision struct {
+	ID          int64           `json:"id"`
+	RecordID    int64           `json:"record_id"`
+	SourceID    int64           `json:"source_id"`
+	Revision    int             `json:"revision"`
+	ContentHash string          `json:"content_hash"`
+	State       string          `json:"state"`
+	PublishedAt *string         `json:"published_at,omitempty"`
+	ModifiedAt  *string         `json:"modified_at,omitempty"`
+	RetrievedAt string          `json:"retrieved_at"`
+	SourceURL   string          `json:"source_url"`
+	Metadata    json.RawMessage `json:"metadata"`
+	CreatedAt   string          `json:"created_at"`
+}
+
+// IntelStore operates on the intelligence_* tables.
+type IntelStore struct{ db *DB }
+
+// Intelligence returns the MARTEX Intel catalog store.
+func (d *DB) Intelligence() *IntelStore { return &IntelStore{db: d} }
+
+var (
+	ErrIntelSourceNotFound = errors.New("intelligence source not found")
+	ErrIntelRecordNotFound = errors.New("intelligence record not found")
+)
+
+// normalizeIntelKey folds case and surrounding space so the same identifier
+// written two ways deduplicates to one row.
+func normalizeIntelKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// UpsertSource inserts a feed or returns the existing one with the same kind +
+// name, reporting created=false on a repeat. Sync state is never touched here.
+func (s *IntelStore) UpsertSource(kind, name, url, trust string) (id int64, created bool, err error) {
+	if trust == "" {
+		trust = "reviewed"
+	}
+	skey := kind + ":" + normalizeIntelKey(name)
+	err = s.db.QueryRow(`
+INSERT INTO intelligence_sources(kind, name, skey, url, trust)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (skey) DO UPDATE SET
+    url   = COALESCE(NULLIF(EXCLUDED.url, ''), intelligence_sources.url),
+    trust = EXCLUDED.trust,
+    updated_at = now()
+RETURNING id, (xmax = 0)`, kind, name, skey, url, trust).Scan(&id, &created)
+	return
+}
+
+// SetSourceSync records the outcome of a refresh: the resume cursor, a status
+// word (e.g. "ok"/"partial"/"failed") and the time it completed. A caller that
+// had a partial fetch keeps the previous cursor by passing it back unchanged.
+func (s *IntelStore) SetSourceSync(id int64, cursor, status string, at time.Time) error {
+	res, err := s.db.Exec(`
+UPDATE intelligence_sources
+SET sync_cursor = $2, last_status = $3, last_sync_at = $4
+WHERE id = $1`, id, cursor, status, at.UTC())
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrIntelSourceNotFound
+	}
+	return nil
+}
+
+// ListSources returns every configured feed, oldest first.
+func (s *IntelStore) ListSources() ([]IntelSource, error) {
+	rows, err := s.db.Query(`
+SELECT id, kind, name, skey, url, trust, enabled, sync_cursor, last_sync_at, last_status, created_at, updated_at
+FROM intelligence_sources ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []IntelSource
+	for rows.Next() {
+		var src IntelSource
+		var last sql.NullString
+		if err := rows.Scan(&src.ID, &src.Kind, &src.Name, &src.SKey, &src.URL, &src.Trust,
+			&src.Enabled, &src.SyncCursor, &last, &src.LastStatus, &src.CreatedAt, &src.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if last.Valid {
+			src.LastSyncAt = &last.String
+		}
+		out = append(out, src)
+	}
+	return out, rows.Err()
+}
+
+// UpsertRecord inserts a record or returns the existing one with the same
+// normalized stable id, reporting created=false on a repeat. aliases is merged
+// (union) on repeat so a later source can add a cross-ecosystem identifier
+// without dropping ones already known.
+func (s *IntelStore) UpsertRecord(sourceID int64, stableID, category string, aliases []string) (id int64, created bool, err error) {
+	if category == "" {
+		category = "advisory"
+	}
+	if aliases == nil {
+		aliases = []string{}
+	}
+	aliasJSON, err := json.Marshal(aliases)
+	if err != nil {
+		return 0, false, err
+	}
+	rkey := normalizeIntelKey(stableID)
+	// On conflict, union the alias arrays and dedupe with a JSONB aggregate so
+	// repeated syncs accumulate identifiers instead of overwriting them.
+	err = s.db.QueryRow(`
+INSERT INTO intelligence_records(source_id, stable_id, rkey, category, aliases)
+VALUES ($1, $2, $3, $4, $5::jsonb)
+ON CONFLICT (rkey) DO UPDATE SET
+    category = EXCLUDED.category,
+    aliases = (
+        SELECT COALESCE(jsonb_agg(DISTINCT a), '[]'::jsonb)
+        FROM jsonb_array_elements(intelligence_records.aliases || EXCLUDED.aliases) a
+    ),
+    updated_at = now()
+RETURNING id, (xmax = 0)`, sourceID, stableID, rkey, category, string(aliasJSON)).Scan(&id, &created)
+	return
+}
+
+// AddRevision appends a content snapshot for a record. It is idempotent on
+// content: if a revision with the same content_hash already exists for the
+// record, no new row is written and created=false (the existing revision number
+// is returned). Otherwise it writes the next revision number, bumps the
+// record's latest_revision and mirrors the revision state onto the record's
+// status. Runs in one transaction so the counter and the record stay in step.
+//
+// shortcut: revision = MAX+1 computed in-transaction; a concurrent writer for
+// the same record would hit UNIQUE(record_id, revision) and fail. Fine for the
+// single sequential fetcher per source; revisit if sources ever write a record
+// concurrently.
+func (s *IntelStore) AddRevision(recordID, sourceID int64, contentHash, state string, published, modified *time.Time, sourceURL string, metadata json.RawMessage) (revID int64, revision int, created bool, err error) {
+	if state == "" {
+		state = "active"
+	}
+	if len(metadata) == 0 {
+		metadata = json.RawMessage("{}")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, 0, false, err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
+
+	// Unchanged content: return the existing revision, write nothing.
+	err = tx.QueryRow(`SELECT id, revision FROM intelligence_revisions WHERE record_id = $1 AND content_hash = $2`,
+		recordID, contentHash).Scan(&revID, &revision)
+	if err == nil {
+		return revID, revision, false, tx.Commit()
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, false, err
+	}
+
+	if err = tx.QueryRow(`SELECT COALESCE(MAX(revision), 0) + 1 FROM intelligence_revisions WHERE record_id = $1`,
+		recordID).Scan(&revision); err != nil {
+		return 0, 0, false, err
+	}
+	if err = tx.QueryRow(`
+INSERT INTO intelligence_revisions(record_id, source_id, revision, content_hash, state, published_at, modified_at, source_url, metadata)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+RETURNING id`, recordID, sourceID, revision, contentHash, state,
+		utcPtr(published), utcPtr(modified), sourceURL, string(metadata)).Scan(&revID); err != nil {
+		return 0, 0, false, err
+	}
+	res, err := tx.Exec(`UPDATE intelligence_records SET latest_revision = $2, status = $3, updated_at = now() WHERE id = $1`,
+		recordID, revision, state)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, 0, false, ErrIntelRecordNotFound
+	}
+	return revID, revision, true, tx.Commit()
+}
+
+// MarkWithdrawn flags a record (and its latest revision) as withdrawn by the
+// source. Content snapshots are kept; only the lifecycle status changes.
+func (s *IntelStore) MarkWithdrawn(stableID string) error {
+	return s.setRecordStatus(stableID, "withdrawn", nil)
+}
+
+// MarkSuperseded flags a record as superseded, recording the stable id that
+// replaces it.
+func (s *IntelStore) MarkSuperseded(stableID, by string) error {
+	return s.setRecordStatus(stableID, "superseded", &by)
+}
+
+func (s *IntelStore) setRecordStatus(stableID, status string, by *string) error {
+	res, err := s.db.Exec(`
+UPDATE intelligence_records
+SET status = $2, superseded_by = $3, updated_at = now()
+WHERE rkey = $1`, normalizeIntelKey(stableID), status, by)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrIntelRecordNotFound
+	}
+	return nil
+}
+
+// GetRecord returns a record by its stable id.
+func (s *IntelStore) GetRecord(stableID string) (*IntelRecord, error) {
+	var r IntelRecord
+	var aliasJSON []byte
+	var superseded sql.NullString
+	err := s.db.QueryRow(`
+SELECT id, source_id, stable_id, rkey, category, aliases, latest_revision, status, superseded_by, created_at, updated_at
+FROM intelligence_records WHERE rkey = $1`, normalizeIntelKey(stableID)).Scan(
+		&r.ID, &r.SourceID, &r.StableID, &r.RKey, &r.Category, &aliasJSON,
+		&r.LatestRevision, &r.Status, &superseded, &r.CreatedAt, &r.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrIntelRecordNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(aliasJSON, &r.Aliases); err != nil {
+		return nil, err
+	}
+	if superseded.Valid {
+		r.SupersededBy = &superseded.String
+	}
+	return &r, nil
+}
+
+// GetLatestRevision returns the highest-numbered revision of a record, or
+// ErrIntelRecordNotFound when the record has no revisions yet.
+func (s *IntelStore) GetLatestRevision(recordID int64) (*IntelRevision, error) {
+	var rev IntelRevision
+	var pub, mod sql.NullString
+	var meta []byte
+	err := s.db.QueryRow(`
+SELECT id, record_id, source_id, revision, content_hash, state, published_at, modified_at, retrieved_at, source_url, metadata, created_at
+FROM intelligence_revisions WHERE record_id = $1 ORDER BY revision DESC LIMIT 1`, recordID).Scan(
+		&rev.ID, &rev.RecordID, &rev.SourceID, &rev.Revision, &rev.ContentHash, &rev.State,
+		&pub, &mod, &rev.RetrievedAt, &rev.SourceURL, &meta, &rev.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrIntelRecordNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if pub.Valid {
+		rev.PublishedAt = &pub.String
+	}
+	if mod.Valid {
+		rev.ModifiedAt = &mod.String
+	}
+	rev.Metadata = json.RawMessage(meta)
+	return &rev, nil
+}
+
+// utcPtr normalizes an optional timestamp to UTC for storage, leaving nil as nil.
+func utcPtr(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return u
+}
