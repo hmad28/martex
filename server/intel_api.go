@@ -23,6 +23,7 @@ import (
 // write, and the sync handler writes solely through the ingester.
 func (s *Server) registerIntel(mux *apiMux) {
 	s.handle(mux, "GET /api/intel/sources", perm.Authenticated, s.listIntelSources)
+	s.handle(mux, "GET /api/intel/records", perm.Authenticated, s.browseIntelRecords)
 	s.handle(mux, "GET /api/intel/records/{id}", perm.Authenticated, s.lookupIntelRecord)
 	s.handle(mux, "POST /api/intel/sources/{id}/sync", perm.Authenticated, s.syncIntelSource)
 	s.handle(mux, "POST /api/intel/writeups", perm.Authenticated, s.createIntelWriteup)
@@ -129,6 +130,24 @@ func (s *Server) lookupIntelRecord(w http.ResponseWriter, r *http.Request) {
 		recs = []db.IntelRecord{}
 	}
 	writeJSON(w, 200, map[string]any{"identifier": id, "records": recs})
+}
+
+// browseIntelRecords lists catalog records newest-first for the browse/search
+// view. Query params: category (exact), q (substring of stable id or alias),
+// limit (1-200, default 50), offset (>=0). The store clamps limit/offset.
+func (s *Server) browseIntelRecords(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	recs, err := s.m.pg.Intelligence().ListRecords(q.Get("category"), q.Get("q"), limit, offset)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if recs == nil {
+		recs = []db.IntelRecordSummary{}
+	}
+	writeJSON(w, 200, map[string]any{"records": recs, "offset": offset, "count": len(recs)})
 }
 
 const (
