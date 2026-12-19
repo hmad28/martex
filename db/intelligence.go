@@ -139,6 +139,27 @@ FROM intelligence_sources ORDER BY id`)
 	return out, rows.Err()
 }
 
+// GetSource returns a feed by id.
+func (s *IntelStore) GetSource(id int64) (*IntelSource, error) {
+	var src IntelSource
+	var last sql.NullString
+	err := s.db.QueryRow(`
+SELECT id, kind, name, skey, url, trust, enabled, sync_cursor, last_sync_at, last_status, created_at, updated_at
+FROM intelligence_sources WHERE id = $1`, id).Scan(
+		&src.ID, &src.Kind, &src.Name, &src.SKey, &src.URL, &src.Trust,
+		&src.Enabled, &src.SyncCursor, &last, &src.LastStatus, &src.CreatedAt, &src.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrIntelSourceNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if last.Valid {
+		src.LastSyncAt = &last.String
+	}
+	return &src, nil
+}
+
 // UpsertRecord inserts a record or returns the existing one with the same
 // normalized stable id, reporting created=false on a repeat. aliases is merged
 // (union) on repeat so a later source can add a cross-ecosystem identifier
